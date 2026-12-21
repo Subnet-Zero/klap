@@ -1,0 +1,28 @@
+# Klap mit Docker Compose, aus dem geklonten Repo heraus:
+#
+#   cd docker
+#   cp ../app/.env.example .env && chmod 600 .env   # dann ausfüllen
+#   mkdir -p data && sudo chown 1000:1000 data
+#   docker compose up -d --build
+#
+# Klap selbst spricht nur HTTP. Davor gehört ein Proxy mit HTTPS (Caddy,
+# Traefik, Tailscale Serve …), dessen Adresse in ORIGIN steht.
+services:
+  klap:
+    build: ../app
+    image: klap:lokal
+    container_name: klap
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATA_DIR: /data
+      PORT: "3000"
+      TZ: Europe/Berlin
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      # schnelltexte.json, verlauf.json, benutzer.json, sitzungen.json.
+      # Der Ordner muss uid 1000 gehören (Benutzer node im Container).
+      - ./data:/data
+    logging:
+      options: {max-size: "20m", max-file: "3"}
