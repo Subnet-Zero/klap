@@ -11,7 +11,7 @@ vertragen sich mit der AGPL.
 | Was | Lizenz |
 |---|---|
 | Teile der Oberfläche und der Anmeldung | aus [Styr](https://github.com/sty-re/styr) übernommen, AGPL-3.0-or-later |
-| Schrift und Symbole der Tafel (`app/src/lib/tafel/daten.ts`) | aus [klap-homeassistant](https://github.com/bryggers/klap-homeassistant) erzeugt, AGPL-3.0-or-later |
+| Schrift und Symbole der Tafel (`app/src/lib/tafel/daten.ts`) | aus [klap-homeassistant](https://github.com/Subnet-Zero/klap-homeassistant) erzeugt, AGPL-3.0-or-later |
 | Symbole der Oberfläche (`app/src/lib/symbole.ts`) | [Framework7 Icons](https://github.com/framework7io/framework7-icons) v5.0.5, © 2016 Vladimir Kharlampidi, MIT. Der Lizenztext steht im Kopf der erzeugten Datei und muss dort bleiben |
 | App-Symbol und Startbilder (`app/static/`) | für Klap gezeichnet, AGPL |
 

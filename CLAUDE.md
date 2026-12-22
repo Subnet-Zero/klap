@@ -6,7 +6,7 @@ Ausrichtung und Symbol, eine Zeichnung, einen Schnelltext oder das Datum,
 für 5, 15 oder 60 Minuten. Danach zeigt die Tafel wieder ihr normales
 Programm. Geschrieben wird über Home Assistant (Integration `fluepdot`).
 
-- Repo `bryggers/klap`, Zweig `main`, Lizenz AGPL-3.0-or-later.
+- Repo `Subnet-Zero/klap`, Zweig `main`, Lizenz AGPL-3.0-or-later.
 - Dieses Repo ist öffentlich. **Nichts über eine konkrete Installation hineinschreiben:** keine Hostnamen, IP-Adressen, Tailnet-Namen, Personen oder Zugangsdaten. Beispiele mit `example.org`, `192.0.2.x` und Anna/Ben. Betrieb und Einspielen einer eigenen Instanz gehören in deren eigene Doku.
 
 ## Aufbau

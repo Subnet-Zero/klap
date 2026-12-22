@@ -21,7 +21,7 @@ FROM node:26-alpine
 
 LABEL org.opencontainers.image.title="Klap" \
       org.opencontainers.image.description="Text, Symbole und Zeichnungen auf eine Flipdot-Tafel, über Home Assistant" \
-      org.opencontainers.image.source="https://github.com/bryggers/klap" \
+      org.opencontainers.image.source="https://github.com/Subnet-Zero/klap" \
       org.opencontainers.image.licenses="AGPL-3.0-or-later"
 
 WORKDIR /app

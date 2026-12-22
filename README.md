@@ -53,16 +53,14 @@ Bei uns läuft sie seit Dezember 2026. Ein fertiges Produkt ist sie nicht, und d
 | Nötig | Wofür |
 |---|---|
 | Flipdot-Tafel mit der Firmware [fluepdot](https://github.com/Fluepke/fluepdot), 115 × 16 Klappen | zum Klappern |
-| [Home Assistant](https://www.home-assistant.io/) mit [klap-homeassistant](https://github.com/bryggers/klap-homeassistant) | schreibt auf die Tafel und kennt Ruhezeit und Vorrang |
+| [Home Assistant](https://www.home-assistant.io/) mit [klap-homeassistant](https://github.com/Subnet-Zero/klap-homeassistant) | schreibt auf die Tafel und kennt Ruhezeit und Vorrang |
 | Anmeldedienst mit OpenID Connect, etwa Authentik, Keycloak oder Pocket ID | eigene Konten hat Klap nicht |
 | Docker und ein Proxy mit HTTPS, etwa Caddy, Traefik oder Tailscale Serve | Klap selbst spricht nur HTTP |
-
-Wie die Apps zusammenarbeiten, steht bei [Bryggers](https://github.com/bryggers).
 
 ## Installieren
 
 ```sh
-git clone https://github.com/bryggers/klap.git
+git clone https://github.com/Subnet-Zero/klap.git
 cd klap/docker
 cp ../app/.env.example .env && chmod 600 .env   # ausfüllen
 mkdir -p data && sudo chown 1000:1000 data
@@ -76,7 +74,7 @@ Aus Home Assistant braucht Klap ein Langzeit-Token. Eine Datenbank braucht es ni
 ## Anleitungen
 
 - [Alle Einstellungen](app/.env.example)
-- [Tafel in Home Assistant einrichten](https://github.com/bryggers/klap-homeassistant#setup)
+- [Tafel in Home Assistant einrichten](https://github.com/Subnet-Zero/klap-homeassistant#setup)
 - [Aufbau](CLAUDE.md#aufbau)
 
 ## Entwickeln
