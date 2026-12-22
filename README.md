@@ -64,7 +64,7 @@ Die Oberfläche ist deutsch.
 ## Betrieb
 
 ```sh
-git clone https://github.com/Subnet-Zero/klap.git
+git clone https://github.com/bryggers/klap.git
 cd klap/docker
 cp ../app/.env.example .env && chmod 600 .env   # ausfüllen
 mkdir -p data && sudo chown 1000:1000 data
