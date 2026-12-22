@@ -4,15 +4,10 @@
 
 <h1 align="center">Klap</h1>
 
-<p align="center"><b>Klappe auf, Nachricht drauf.</b><br>
-Text, Symbol oder Zeichnung auf die Flipdot-Tafel,<br>
-vom iPhone, iPad oder Mac, für 5 Minuten bis 1 Stunde.</p>
+*Klap* ist Dänisch und heißt Klappe. Davon hat unsere Flipdot-Tafel 1840 Stück, und mit der App bringt man vom Handy aus etwas darauf: Text, ein Symbol oder eine Zeichnung.
+Nach 5 Minuten bis einer Stunde zeigt die Tafel wieder ihr normales Programm.
 
-<p align="center">
-  <a href="#betrieb">Betrieb</a> ·
-  <a href="#entwickeln">Entwickeln</a> ·
-  <a href="CLAUDE.md">Aufbau</a>
-</p>
+Bei uns läuft sie seit Dezember 2026. Ein fertiges Produkt ist sie nicht, und die Oberfläche gibt es nur auf Deutsch.
 
 <table align="center">
   <tr>
@@ -37,31 +32,34 @@ vom iPhone, iPad oder Mac, für 5 Minuten bis 1 Stunde.</p>
   </tr>
 </table>
 
-## Was Klap kann
+## Essen ist fertig
 
-- **Tafel live:** Oben steht, was die Tafel gerade zeigt, mit achteckigen Klappen wie das Original, darunter wer es geschickt hat und wie lange es noch läuft. „Beenden“ gibt die Tafel sofort zurück.
-- **Neue Nachricht:** ein oder zwei Zeilen, links, mittig oder rechts, mit einem Symbol davor. Die Vorschau zeigt Klappe für Klappe, was ankommt. Eine Zeile erscheint groß, zwei kleiner.
-- **Zeichnen:** mit dem Finger oder dem Apple Pencil auf 115 × 16 Klappen, mit Widerrufen und „Text einfügen“ als Vorlage.
-- **Schnelltexte:** Was oft auf die Tafel soll, liegt mit einem Tipp bereit. Jede Person hat ihre eigenen.
-- **Verlauf:** wer wann was geschickt hat, auch was die Ruhezeit oder eine wichtigere Meldung verhindert hat. „Noch einmal zeigen“ und „Als Schnelltext sichern“ mit einem Tipp.
-- **Datum und Leeren:** das Datum in der Schrift der Tafel, oder eine leere Tafel, mit Rückgängig.
-- **iPad und Mac:** Seitenleiste, Schreiben neben den Schnelltexten, die große Tafel zeigt den Entwurf. ⌘N, ⌘↩, ⌘1 und ⌘2.
+1. Oben in der App steht, was die Tafel gerade zeigt, bei uns meistens das Datum.
+2. „Essen ist fertig“ liegt als Schnelltext bereit. Wer etwas Neues schreibt, sieht vorher Klappe für Klappe, was ankommt.
+3. Ein Tipp, und an der Wand klappert es.
+4. Nach 15 Minuten steht wieder das Datum da. Wer nicht warten will, tippt auf „Beenden“.
 
-Klap schreibt nicht selbst auf die Tafel, sondern über die Home-Assistant-Integration
-`fluepdot`. Damit gelten deren Ruhezeit und Vorrang (Tür, Alarm), und nach Ablauf
-zeigt die Tafel wieder ihr normales Programm.
+## Und sonst
 
-Klap läuft im Browser und als App auf dem Home-Bildschirm, ohne App Store.
-Die Oberfläche ist deutsch.
+- Gezeichnet wird mit dem Finger oder dem Apple Pencil.
+- In der Ruhezeit klappert nichts, und eine wichtigere Meldung bleibt stehen. Klap sagt dann, dass die Nachricht nicht gezeigt wurde.
+- Jede Person hat ihre eigenen Schnelltexte. Den Verlauf sehen alle, mit Name und Uhrzeit.
+- Leeren geht auch, mit Rückgängig.
+- Am iPad und Mac steht das Schreiben neben den Schnelltexten, und ⌘ Enter schickt ab.
+- Ob Tafel und Home Assistant erreichbar sind, steht für Prometheus unter `/metrics`.
 
-## Was es braucht
+## Was man braucht
 
-- Eine Flipdot-Tafel mit der Firmware [fluepdot](https://github.com/Fluepke/fluepdot) (115 × 16 Klappen).
-- [Home Assistant](https://www.home-assistant.io/) mit der Integration [klap-homeassistant](https://github.com/bryggers/klap-homeassistant) und einem Langzeit-Token.
-- Einen Anmeldedienst mit OpenID Connect, z. B. Authentik, Keycloak oder Pocket ID. Klap spricht OIDC selbst, ein Proxy davor ist nicht nötig.
-- Docker und einen Proxy mit HTTPS davor (Caddy, Traefik, Tailscale Serve …).
+| Nötig | Wofür |
+|---|---|
+| Flipdot-Tafel mit der Firmware [fluepdot](https://github.com/Fluepke/fluepdot), 115 × 16 Klappen | zum Klappern |
+| [Home Assistant](https://www.home-assistant.io/) mit [klap-homeassistant](https://github.com/bryggers/klap-homeassistant) | schreibt auf die Tafel und kennt Ruhezeit und Vorrang |
+| Anmeldedienst mit OpenID Connect, etwa Authentik, Keycloak oder Pocket ID | eigene Konten hat Klap nicht |
+| Docker und ein Proxy mit HTTPS, etwa Caddy, Traefik oder Tailscale Serve | Klap selbst spricht nur HTTP |
 
-## Betrieb
+Wie die Apps zusammenarbeiten, steht bei [Bryggers](https://github.com/bryggers).
+
+## Installieren
 
 ```sh
 git clone https://github.com/bryggers/klap.git
@@ -69,51 +67,22 @@ cd klap/docker
 cp ../app/.env.example .env && chmod 600 .env   # ausfüllen
 mkdir -p data && sudo chown 1000:1000 data
 docker compose up -d --build
-curl -s http://127.0.0.1:3000/gesundheit        # ok
 ```
 
-Beim Anmeldedienst einen vertraulichen OIDC-Client anlegen, Redirect-URI
-`<ORIGIN>/anmelden/rueckruf`, Scopes `openid profile email offline_access`.
-Wer sich dort anmelden darf, darf auch Klap benutzen. Klap führt keine
-eigene Benutzerliste.
+Beim Anmeldedienst einen vertraulichen Client anlegen, mit der Redirect-URI `<ORIGIN>/anmelden/rueckruf` und den Scopes `openid profile email offline_access`. Wer sich dort anmelden darf, darf auch auf die Tafel schreiben.
 
-| Thema | Wo |
-|---|---|
-| Alle Einstellungen | [app/.env.example](app/.env.example) |
-| Compose-Datei | [docker/docker-compose.yml](docker/docker-compose.yml) |
-| Aufbau der App | [CLAUDE.md](CLAUDE.md) |
+Aus Home Assistant braucht Klap ein Langzeit-Token. Eine Datenbank braucht es nicht, Schnelltexte, Verlauf und Sitzungen liegen als JSON im Ordner `data`.
 
-Klap braucht keine Datenbank. Schnelltexte, Verlauf (höchstens 500 Einträge)
-und Sitzungen liegen als JSON im Ordner `data`. Ist `METRIK_URL` gesetzt,
-meldet Klap jede Minute im Prometheus-Textformat, ob Tafel und Home Assistant
-erreichbar sind. Dieselben Zahlen stehen unter `/metrics`.
+## Anleitungen
+
+- [Alle Einstellungen](app/.env.example)
+- [Tafel in Home Assistant einrichten](https://github.com/bryggers/klap-homeassistant#setup)
+- [Aufbau](CLAUDE.md#aufbau)
 
 ## Entwickeln
 
-Klap ist eine SvelteKit-App. Zum Entwickeln braucht es weder die Tafel noch
-Home Assistant noch einen Anmeldedienst: Eine Schein-Tafel spielt beides,
-eine Schein-Anmeldung meldet als „anna“ an.
-
-```sh
-cd app
-npm ci
-cp .env.lokal.example .env
-npm run dev             # http://127.0.0.1:5196
-```
-
-Vor einem Commit müssen `npm run check`, `npm test` und `npm run build`
-durchlaufen. Der Test prüft, dass Text und Symbole pixelgleich zur
-Integration gesetzt werden.
-
-| Ordner | Inhalt |
-|---|---|
-| [app/](app/) | Die App: SvelteKit, Raster und Schrift der Tafel, Tests, Dockerfile |
-| [docker/](docker/) | Compose-Datei |
-| [docs/](docs/) | Lizenzen, Bilder für dieses README |
+Gebaut mit SvelteKit. Zum Entwickeln werden Tafel, Home Assistant und Anmeldung nachgespielt. Wie das geht, steht in [CLAUDE.md](CLAUDE.md#entwickeln).
 
 ## Lizenz
 
-AGPL-3.0-or-later, siehe [LICENSE](LICENSE). Teile der Oberfläche und der
-Anmeldung stammen aus [Styr](https://github.com/sty-re/styr), Schrift und
-Symbole der Tafel aus [klap-homeassistant](https://github.com/bryggers/klap-homeassistant).
-Mehr dazu und zu den Abhängigkeiten in [docs/lizenzen.md](docs/lizenzen.md).
+[AGPL-3.0-or-later](LICENSE), dazu die [Lizenzen der Abhängigkeiten](docs/lizenzen.md).

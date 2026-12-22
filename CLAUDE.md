@@ -33,9 +33,11 @@ SvelteKit 3 mit Svelte 5 und adapter-node, Gerüst nach dem Muster von [Styr](ht
 Tasten: ⌘1/⌘2 Bereiche, ⌘N neue Nachricht, ⌘↩ senden, ctrl ⌘ S Seitenleiste.
 Farben: Akzent hell Oliv `#4D5A00`, dunkel `#CFE83A`; Hauptknopf wie das Symbol.
 
-## Befehle (in `app/`)
+## Entwickeln
 
 ```bash
+cd app
+npm ci
 cp .env.lokal.example .env      # Schein-Tafel, Schein-Anmeldung „anna“
 npm run dev                     # Port 5196
 npm run check && npm test && npm run build
