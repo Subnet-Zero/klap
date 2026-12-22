@@ -11,7 +11,7 @@ vom iPhone, iPad oder Mac, für 5 Minuten bis 1 Stunde.</p>
 <p align="center">
   <a href="#betrieb">Betrieb</a> ·
   <a href="#entwickeln">Entwickeln</a> ·
-  <a href="CLAUDE.md">Projektgedächtnis</a>
+  <a href="CLAUDE.md">Aufbau</a>
 </p>
 
 <table align="center">
@@ -109,15 +109,11 @@ Integration gesetzt werden.
 |---|---|
 | [app/](app/) | Die App: SvelteKit, Raster und Schrift der Tafel, Tests, Dockerfile |
 | [docker/](docker/) | Compose-Datei |
-| [docs/](docs/) | Bilder für dieses README |
+| [docs/](docs/) | Lizenzen, Bilder für dieses README |
 
 ## Lizenz
 
-[GNU Affero General Public License v3.0](LICENSE).
-
-Schrift und Symbole der Tafel stammen aus der Integration
-[klap-homeassistant](https://github.com/bryggers/klap-homeassistant) (MIT), die Tafel
-selbst läuft mit der Firmware [fluepdot](https://github.com/Fluepke/fluepdot).
-Die Symbole der Oberfläche stammen aus
-[Framework7 Icons](https://github.com/framework7io/framework7-icons) (MIT).
-Gestaltung und Gerüst folgen [Styr](https://github.com/sty-re/styr).
+AGPL-3.0-or-later, siehe [LICENSE](LICENSE). Teile der Oberfläche und der
+Anmeldung stammen aus [Styr](https://github.com/sty-re/styr), Schrift und
+Symbole der Tafel aus [klap-homeassistant](https://github.com/bryggers/klap-homeassistant).
+Mehr dazu und zu den Abhängigkeiten in [docs/lizenzen.md](docs/lizenzen.md).
