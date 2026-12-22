@@ -57,7 +57,7 @@ Die Oberfläche ist deutsch.
 ## Was es braucht
 
 - Eine Flipdot-Tafel mit der Firmware [fluepdot](https://github.com/Fluepke/fluepdot) (115 × 16 Klappen).
-- [Home Assistant](https://www.home-assistant.io/) mit der Integration [fluepdot-ha](https://github.com/Subnet-Zero/fluepdot-ha) und einem Langzeit-Token.
+- [Home Assistant](https://www.home-assistant.io/) mit der Integration [klap-homeassistant](https://github.com/bryggers/klap-homeassistant) und einem Langzeit-Token.
 - Einen Anmeldedienst mit OpenID Connect, z. B. Authentik, Keycloak oder Pocket ID. Klap spricht OIDC selbst, ein Proxy davor ist nicht nötig.
 - Docker und einen Proxy mit HTTPS davor (Caddy, Traefik, Tailscale Serve …).
 
@@ -116,7 +116,7 @@ Integration gesetzt werden.
 [GNU Affero General Public License v3.0](LICENSE).
 
 Schrift und Symbole der Tafel stammen aus der Integration
-[fluepdot-ha](https://github.com/Subnet-Zero/fluepdot-ha) (MIT), die Tafel
+[klap-homeassistant](https://github.com/bryggers/klap-homeassistant) (MIT), die Tafel
 selbst läuft mit der Firmware [fluepdot](https://github.com/Fluepke/fluepdot).
 Die Symbole der Oberfläche stammen aus
 [Framework7 Icons](https://github.com/framework7io/framework7-icons) (MIT).
