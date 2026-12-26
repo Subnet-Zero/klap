@@ -8,7 +8,7 @@
 	 * bleibt. Am iPad und Mac steht das Schreiben neben den Schnelltexten,
 	 * die große Tafel zeigt dann den Entwurf, sobald er verändert ist.
 	 */
-	import { onMount, untrack } from 'svelte';
+	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { pushState } from '$app/navigation';
 	import Seite from '#lib/components/Seite.svelte';
@@ -19,6 +19,7 @@
 	import Aktionsblatt, { type Aktion } from '#lib/components/Aktionsblatt.svelte';
 	import EinstellungenKnopf from '#lib/components/EinstellungenKnopf.svelte';
 	import { als_blatt } from '#lib/einstellungen';
+	import { uhrzeit } from '#lib/zeit';
 	import {
 		DAUERN,
 		aktuell,
@@ -27,31 +28,20 @@
 		entwurf,
 		entwurf_laden,
 		entwurf_senden,
-		erinnern,
 		klap,
 		nachricht_beenden,
 		restzeit,
 		schnelltext_loeschen,
+		schnelltexte,
 		sperre,
 		tafel_leeren,
 		zeilen_senden,
+		zustand,
 		type Schnelltext
 	} from '#lib/klap.svelte';
 
-	let { data } = $props();
-
-	// Erstes Bild aus dem Laden der Seite, danach live.
-	untrack(() => {
-		klap.schnelltexte = data.schnelltexte;
-		if (!klap.zustand && data.zustand) {
-			klap.zustand = data.zustand;
-			klap.versatz = data.zustand.jetzt - Date.now();
-		}
-	});
-
 	let breit = $state(false);
 	onMount(() => {
-		erinnern();
 		const m = matchMedia('(max-width: 767.98px), (max-height: 499.98px)');
 		const pruefen = () => (breit = !m.matches);
 		pruefen();
@@ -59,13 +49,15 @@
 		return () => m.removeEventListener('change', pruefen);
 	});
 
-	const z = $derived(klap.zustand);
+	const z = $derived(zustand());
+	const liste = $derived(schnelltexte());
 	const a = $derived(aktuell());
-	/** Am iPad zeigt die große Tafel den Entwurf, solange er verändert und nicht leer ist. */
-	const vorschau = $derived(breit && !a.leer && (entwurf.veraendert || entwurf.art === 'zeichnung'));
+	/** Am iPad zeigt die große Tafel den Entwurf, solange er verändert und nicht leer ist. Nach dem Senden wieder die Tafel selbst. */
+	const vorschau = $derived(breit && !a.leer && entwurf.veraendert);
 	const gesperrt = $derived(sperre());
 
-	const status = $derived.by(() => {
+	const status = $derived.by((): { text: string; ansage?: string; beenden: boolean } => {
+		if (!klap.verbunden) return { text: z ? `Keine Verbindung. Das Bild ist von ${uhrzeit(klap.stand_um)}.` : 'Keine Verbindung zu Klap.', beenden: false };
 		if (!z) return { text: 'Lade …', beenden: false };
 		if (!z.ha_ok) return { text: 'Home Assistant antwortet nicht. Senden geht gerade nicht.', beenden: false };
 		if (!z.zeilen) return { text: 'Die Tafel ist nicht erreichbar. Hat sie Strom und WLAN?', beenden: false };
@@ -73,27 +65,29 @@
 			const b = z.nachricht.bezeichnung;
 			const was = b === 'Leer' ? 'Geleert' : b === 'Datum' ? 'Datum' : b ? `„${b}“` : 'Eine Nachricht';
 			const von = z.nachricht.von ? ` von ${z.nachricht.von}` : '';
-			return { text: `${was}${von} · ${restzeit(z.nachricht.laeuft_ab)}`, beenden: true };
+			return { text: `${was}${von} · ${restzeit(z.nachricht.laeuft_ab)}`, ansage: `${was}${von}`, beenden: !z.nachricht.wichtig };
 		}
+		if (z.ruhe?.aktiv) return { text: 'Zeigt noch, was vor der Ruhezeit kam.', beenden: false };
 		return { text: z.beschreibung ? `Normales Programm · ${z.beschreibung.replace(/^Datum: /, '')}` : 'Normales Programm', beenden: false };
 	});
 
 	const beschriftung = $derived(vorschau ? `Vorschau: ${a.bezeichnung}` : `Tafel. ${status.text}`);
 
 	/* --- Blatt „Neue Nachricht“ (iPhone) ------------------------------- */
-	const schreibt = $derived(!!page.state.schreiben);
+	const schreibt = $derived(!breit && !!page.state.schreiben);
 	let erstes_feld: HTMLInputElement | undefined = $state();
 	let blatt_feld: HTMLInputElement | undefined = $state();
 
-	export function schreiben_oeffnen() {
+	/** `behalten`: den Entwurf so öffnen, wie er ist, auch eine Zeichnung. */
+	function schreiben_oeffnen(behalten = false) {
 		klap.fehler = null;
 		if (als_blatt()) {
 			if (!page.state.schreiben) pushState('', { schreiben: true });
 			// Wie „Neue Mail“: gleich tippen können, wenn es Text wird.
 			if (entwurf.art === 'text') setTimeout(() => blatt_feld?.focus(), 350);
 		} else {
-			if (entwurf.art !== 'text') entwurf.art = 'text';
-			setTimeout(() => erstes_feld?.focus(), 0);
+			if (!behalten) entwurf.art = 'text';
+			if (entwurf.art === 'text') setTimeout(() => erstes_feld?.focus(), 0);
 		}
 	}
 
@@ -102,9 +96,7 @@
 	}
 
 	async function senden() {
-		if (await entwurf_senden()) {
-			if (schreibt) blatt_zu();
-		}
+		if (await entwurf_senden()) blatt_zu();
 	}
 
 	/* --- Schnelltexte ------------------------------------------------- */
@@ -119,9 +111,13 @@
 	/* Langer Druck (am Mac Rechtsklick): mehr Möglichkeiten im Aktionsblatt. */
 	let druck: ReturnType<typeof setTimeout> | undefined;
 	let lang_gedrueckt = false;
+	let druck_ort = { x: 0, y: 0 };
 	function druck_beginnt(s: Schnelltext, e: PointerEvent) {
-		if (e.pointerType === 'mouse') return;
 		lang_gedrueckt = false;
+		// Auch ein zweiter Finger setzt neu an: Sonst liefe die Zeit des ersten weiter, und niemand hielte sie mehr an.
+		clearTimeout(druck);
+		if (e.pointerType === 'mouse' || !e.isPrimary) return;
+		druck_ort = { x: e.clientX, y: e.clientY };
 		druck = setTimeout(() => {
 			lang_gedrueckt = true;
 			navigator.vibrate?.(10);
@@ -129,6 +125,10 @@
 		}, 480);
 	}
 	const druck_endet = () => clearTimeout(druck);
+	/** Wer den Finger bewegt, rollt oder zieht die Seite und hält nicht. */
+	function druck_bewegt(e: PointerEvent) {
+		if (Math.hypot(e.clientX - druck_ort.x, e.clientY - druck_ort.y) > 10) druck_endet();
+	}
 
 	const aktionen_schnelltext: Aktion[] = $derived(
 		gewaehlt
@@ -147,7 +147,7 @@
 							const s = gewaehlt!;
 							gewaehlt = null;
 							entwurf_laden(s.entwurf, s.zeilen);
-							schreiben_oeffnen();
+							schreiben_oeffnen(true);
 						}
 					},
 					{
@@ -194,15 +194,14 @@
 	{#if z?.ruhe?.aktiv}
 		<p class="band ruhe"><Symbol name="ruhe" gefuellt groesse="1.2em" /><span>Ruhezeit bis {z.ruhe.bis}. Die Tafel schreibt jetzt nicht.</span></p>
 	{/if}
-	{#if klap.fehler && !schreibt}
-		<p class="band kritisch" role="alert"><Symbol name="warnung" gefuellt groesse="1.2em" /><span>{klap.fehler}</span></p>
-	{/if}
 
 	<section class="tafelkopf" class:breit aria-label="Die Tafel">
-		<Tafelbild zeilen={vorschau ? null : (z?.zeilen ?? null)} raster={vorschau ? a.raster : null} {beschriftung} gedimmt={!!z && !z.zeilen && !vorschau} />
+		<Tafelbild zeilen={vorschau ? null : (z?.zeilen ?? null)} raster={vorschau ? a.raster : null} {beschriftung} gedimmt={!vorschau && ((!!z && !z.zeilen) || !klap.verbunden)} />
+		<!-- Eigens für VoiceOver und ohne die Restzeit: Sonst läse es sie jede Minute vor. -->
+		<p class="nur-vorlesen" role="status">{status.ansage ?? status.text}</p>
 		<div class="status">
-			<p role="status" aria-live="polite">
-				{#if vorschau}<strong>Vorschau</strong> · {/if}{status.text}
+			<p>
+				{#if vorschau}<strong>Vorschau</strong>{' · '}{/if}{status.text}
 			</p>
 			{#if status.beenden}
 				<button type="button" class="link" disabled={!!gesperrt} onclick={() => void nachricht_beenden()}>Beenden</button>
@@ -211,7 +210,7 @@
 	</section>
 
 	{#if !breit}
-		<button type="button" class="senden neu" onclick={schreiben_oeffnen}>
+		<button type="button" class="senden neu" onclick={() => schreiben_oeffnen()}>
 			<Symbol name="schreiben" groesse="1.2em" />Neue Nachricht
 		</button>
 	{/if}
@@ -231,13 +230,13 @@
 			<section class="gruppe" aria-labelledby="schnell-titel">
 				<div class="kopf">
 					<h2 id="schnell-titel">Schnelltexte</h2>
-					{#if klap.schnelltexte.length}
+					{#if liste.length}
 						<button type="button" class="link" onclick={() => (bearbeiten = !bearbeiten)}>{bearbeiten ? 'Fertig' : 'Bearbeiten'}</button>
 					{/if}
 				</div>
-				{#if klap.schnelltexte.length}
+				{#if liste.length}
 					<ul class="kacheln">
-						{#each klap.schnelltexte as s (s.id)}
+						{#each liste as s (s.id)}
 							<li class="kachel" class:wackelt={bearbeiten}>
 								<button
 									type="button"
@@ -246,6 +245,7 @@
 									aria-label="{s.bezeichnung} zeigen, {dauer_text(klap.dauer)}"
 									onclick={() => (lang_gedrueckt ? (lang_gedrueckt = false) : bearbeiten ? (gewaehlt = s) : schnelltext_tippen(s))}
 									onpointerdown={(e) => druck_beginnt(s, e)}
+									onpointermove={druck_bewegt}
 									onpointerup={druck_endet}
 									onpointerleave={druck_endet}
 									onpointercancel={druck_endet}
@@ -269,6 +269,8 @@
 					<p class="fuss">
 						{bearbeiten ? 'Minus löscht, ein Tipp zeigt mehr.' : `Ein Tipp zeigt ihn ${dauer_text(klap.dauer)} lang. Lange drücken für mehr.`} Nur du siehst deine Schnelltexte.
 					</p>
+				{:else if !klap.verbunden && !z}
+					<p class="leer">Die lädt Klap, sobald die Verbindung wieder steht.</p>
 				{:else}
 					<p class="leer">Noch keine. Beim Schreiben „Als Schnelltext sichern“, dann genügt künftig ein Tipp.</p>
 				{/if}
@@ -289,6 +291,8 @@
 	</div>
 </Seite>
 
+<!-- Am iPad und Mac steht das Schreiben auf der Seite, da gibt es das Blatt nicht. -->
+{#if !breit}
 <Formblatt offen={schreibt} titel="Neue Nachricht" onschliessen={blatt_zu}>
 	{#snippet links()}
 		<button type="button" class="kopfknopf" onclick={blatt_zu}>Abbrechen</button>
@@ -308,6 +312,7 @@
 	</div>
 	<Schreiben bind:erstes_feld={blatt_feld} />
 </Formblatt>
+{/if}
 
 <Aktionsblatt offen={!!gewaehlt} nachricht={gewaehlt?.bezeichnung} aktionen={aktionen_schnelltext} onabbrechen={() => (gewaehlt = null)} />
 
@@ -341,11 +346,6 @@
 		flex: none;
 	}
 
-	.band.kritisch :global(svg) {
-		color: var(--schwere-kritisch);
-		flex: none;
-	}
-
 	.tafelkopf {
 		margin: 0 0 var(--raum-4);
 	}
@@ -369,6 +369,7 @@
 
 	.status {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: baseline;
 		justify-content: space-between;
 		gap: var(--raum-3);
@@ -404,6 +405,7 @@
 
 	.kopf {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: baseline;
 		justify-content: space-between;
 		padding: 0 var(--raum-4) var(--raum-2);
@@ -427,7 +429,8 @@
 		margin: 0;
 		padding: 0;
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+		/* `em`: Bei großer Schrift rückt untereinander, was nebeneinander nicht mehr passt. */
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, max(150px, 7em)), 1fr));
 		gap: var(--raum-2);
 	}
 
@@ -530,7 +533,7 @@
 
 	.aktionen {
 		display: grid;
-		grid-template-columns: 1fr 1fr;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 8em), 1fr));
 		gap: var(--raum-2);
 	}
 

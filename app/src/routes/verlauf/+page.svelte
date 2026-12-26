@@ -7,18 +7,24 @@
 	 * Ein Tipp auf einen Eintrag: noch einmal zeigen, als Schnelltext
 	 * sichern oder im Entwurf weiterbearbeiten (Aktionsblatt).
 	 */
-	import { onMount } from 'svelte';
-	import { goto, invalidate, pushState } from '$app/navigation';
+	import { untrack } from 'svelte';
+	import { browser } from '$app/env';
+	import { goto, pushState } from '$app/navigation';
 	import Seite from '#lib/components/Seite.svelte';
 	import Tafelbild from '#lib/components/Tafelbild.svelte';
 	import EinstellungenKnopf from '#lib/components/EinstellungenKnopf.svelte';
 	import Aktionsblatt, { type Aktion } from '#lib/components/Aktionsblatt.svelte';
 	import { als_blatt } from '#lib/einstellungen';
-	import { DAUERN, dauer_text, entwurf_laden, klap, restzeit, schnelltext_sichern, sperre, zeilen_senden } from '#lib/klap.svelte';
+	import { DAUERN, datum_zeigen, dauer_text, entwurf_laden, klap, restzeit, schnelltext_sichern, sperre, verlauf_laden, zeilen_senden, type Eintrag } from '#lib/klap.svelte';
+	import { tag_name, tag_schluessel, uhrzeit } from '#lib/zeit';
 
 	let { data } = $props();
 
-	type Eintrag = (typeof data.eintraege)[number];
+	untrack(() => {
+		if (browser && data.verlauf) klap.verlauf = data.verlauf;
+	});
+	const daten = $derived(browser ? klap.verlauf : data.verlauf);
+	const eintraege = $derived(daten?.eintraege ?? []);
 
 	const ARTEN: Record<string, string> = {
 		text: 'Text',
@@ -31,13 +37,14 @@
 	const ERGEBNISSE: Record<string, string> = {
 		ruhezeit: 'Ruhezeit, nicht gezeigt',
 		vorrang: 'Wichtigere Meldung lief, nicht gezeigt',
+		aus: 'Anzeige aus, nicht gezeigt',
 		tafel_weg: 'Tafel nicht erreichbar',
 		nicht_geschrieben: 'Nicht angezeigt',
 		ha_weg: 'Home Assistant weg'
 	};
 
 	/** Nur die neueste gezeigte Nachricht kann noch laufen; jede neue löst die vorige ab. */
-	const neueste = $derived(data.eintraege.find((e) => e.ergebnis === 'gezeigt')?.id);
+	const neueste = $derived(eintraege.find((e) => e.ergebnis === 'gezeigt')?.id);
 
 	function zeile2(e: Eintrag) {
 		void klap.minute;
@@ -51,51 +58,58 @@
 		return `${art} · ${dauer_text(e.sekunden)}`;
 	}
 
-	const uhr = (iso: string) => new Date(iso).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-
-	function tag(iso: string) {
-		const d = new Date(iso);
-		const heute = new Date();
-		const gestern = new Date(Date.now() - 86_400_000);
-		if (d.toDateString() === heute.toDateString()) return 'Heute';
-		if (d.toDateString() === gestern.toDateString()) return 'Gestern';
-		return d.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
-	}
-
 	const tage = $derived.by(() => {
-		const gruppen: { tag: string; eintraege: Eintrag[] }[] = [];
-		for (const e of data.eintraege) {
-			const t = tag(e.um);
-			if (gruppen.at(-1)?.tag !== t) gruppen.push({ tag: t, eintraege: [] });
+		// Bleibt die Seite über Mitternacht offen, wird aus „Heute“ „Gestern“.
+		void klap.minute;
+		const gruppen: { tag: string; name: string; eintraege: Eintrag[] }[] = [];
+		for (const e of eintraege) {
+			const tag = tag_schluessel(e.um);
+			if (gruppen.at(-1)?.tag !== tag) gruppen.push({ tag, name: tag_name(e.um), eintraege: [] });
 			gruppen.at(-1)!.eintraege.push(e);
 		}
 		return gruppen;
 	});
 
-	/* Nach dem Senden aus der App: Verlauf frisch, wenn das Live-Bild sich ändert. */
-	let letzte = '';
+	/* Frisch, sobald sich auf der Tafel etwas tut, und wenn die Verbindung wieder steht. */
+	let letzte: string | undefined;
 	$effect(() => {
+		if (!klap.verbunden) return void (letzte = '');
 		const s = JSON.stringify(klap.zustand?.nachricht ?? null);
-		if (letzte && s !== letzte) void invalidate('app:verlauf');
+		if (letzte !== undefined && s !== letzte) void verlauf_laden();
 		letzte = s;
 	});
-	onMount(() => {
-		const sichtbar = () => document.visibilityState === 'visible' && void invalidate('app:verlauf');
-		document.addEventListener('visibilitychange', sichtbar);
-		return () => document.removeEventListener('visibilitychange', sichtbar);
+
+	/* Kam beim Öffnen nichts an, gleich noch einmal, dann in immer größeren Abständen. */
+	const fehlt = $derived(!daten);
+	$effect(() => {
+		if (!fehlt) return;
+		let uhr: ReturnType<typeof setTimeout> | undefined;
+		let vorbei = false;
+		const nochmal = async (pause: number) => {
+			if ((await verlauf_laden()) || vorbei) return;
+			uhr = setTimeout(() => void nochmal(Math.min(20_000, pause * 2)), pause);
+		};
+		void nochmal(2000);
+		return () => {
+			vorbei = true;
+			clearTimeout(uhr);
+		};
 	});
 
 	let gewaehlt = $state<Eintrag | null>(null);
 
 	async function nochmal(e: Eintrag, sekunden: number) {
 		gewaehlt = null;
-		const art = e.art === 'schnelltext' || e.art === 'text' ? e.art : 'zeichnung';
-		if (await zeilen_senden(art, e.zeilen!, e.bezeichnung, e.entwurf ?? null, sekunden)) await invalidate('app:verlauf');
+		// Beim Datum das von heute, nicht das Bild von damals.
+		if (e.art === 'datum') await datum_zeigen(sekunden);
+		else await zeilen_senden(e.art === 'schnelltext' || e.art === 'text' ? e.art : 'zeichnung', e.zeilen!, e.bezeichnung, e.entwurf ?? null, sekunden);
+		// Auch wenn es nicht gezeigt wurde, steht es im Verlauf.
+		await verlauf_laden();
 	}
 
 	const aktionen: Aktion[] = $derived.by(() => {
 		const e = gewaehlt;
-		if (!e?.zeilen || e.art === 'leer') return [];
+		if (!e || !tippbar(e)) return [];
 		const liste: Aktion[] = sperre() ? [] : DAUERN.map((d) => ({ text: `Noch einmal zeigen, ${d.text}`, tun: () => void nochmal(e, d.sekunden) }));
 		if (e.art !== 'datum') {
 			liste.push({
@@ -118,7 +132,7 @@
 		return liste;
 	});
 
-	const tippbar = (e: Eintrag) => !!e.zeilen && e.art !== 'leer';
+	const tippbar = (e: Eintrag) => e.art === 'datum' || (!!e.zeilen && e.art !== 'leer');
 </script>
 
 <svelte:head><title>Verlauf – Klap</title></svelte:head>
@@ -128,11 +142,16 @@
 		<EinstellungenKnopf />
 	{/snippet}
 
-	{#if klap.fehler}
-		<p class="band kritisch" role="alert">{klap.fehler}</p>
+	{#if !klap.verbunden && daten}
+		<p class="band">Keine Verbindung. Das ist der Stand von {uhrzeit(klap.stand_um)}.</p>
 	{/if}
 
-	{#if data.eintraege.length === 0}
+	{#if !daten}
+		<div class="leer">
+			<p>Keine Verbindung zu Klap.</p>
+			<p class="neben">Der Verlauf kommt, sobald sie wieder steht.</p>
+		</div>
+	{:else if eintraege.length === 0}
 		<div class="leer">
 			<p>Noch nichts auf der Tafel gewesen.</p>
 			<p class="neben">Was du oder jemand anders aus Klap schickt, steht dann hier.</p>
@@ -141,7 +160,7 @@
 
 	{#each tage as t (t.tag)}
 		<section class="gruppe">
-			<h2>{t.tag}</h2>
+			<h2>{t.name}</h2>
 			<ul class="liste">
 				{#each t.eintraege as e (e.id)}
 					<li>
@@ -157,7 +176,7 @@
 								<span class="haupt">{e.von}</span>
 								<span class="neben" class:warnung={e.ergebnis !== 'gezeigt'}>{zeile2(e)}</span>
 							</span>
-							<span class="wert zeit">{uhr(e.um)}</span>
+							<span class="wert zeit">{uhrzeit(e.um)}</span>
 						</button>
 					</li>
 				{/each}
@@ -165,14 +184,14 @@
 		</section>
 	{/each}
 
-	{#if data.gesamt > data.eintraege.length}
-		<p class="fuss-ende">Ältere Einträge ({data.gesamt - data.eintraege.length}) bleiben gespeichert, stehen aber nicht hier.</p>
+	{#if daten && daten.gesamt > eintraege.length}
+		<p class="fuss-ende">Ältere Einträge ({daten.gesamt - eintraege.length}) bleiben gespeichert, stehen aber nicht hier.</p>
 	{/if}
 </Seite>
 
 <Aktionsblatt
 	offen={!!gewaehlt && aktionen.length > 0}
-	nachricht={gewaehlt ? `„${gewaehlt.bezeichnung}“ von ${gewaehlt.von}, ${uhr(gewaehlt.um)} Uhr` : undefined}
+	nachricht={gewaehlt ? `„${gewaehlt.bezeichnung}“ von ${gewaehlt.von}, ${uhrzeit(gewaehlt.um)} Uhr` : undefined}
 	{aktionen}
 	onabbrechen={() => (gewaehlt = null)}
 />

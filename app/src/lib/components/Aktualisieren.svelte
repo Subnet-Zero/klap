@@ -10,12 +10,11 @@
 	 */
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
-	import { refreshAll } from '$app/navigation';
+	import { alles_laden } from '#lib/klap.svelte';
 	import { tick } from '#lib/haptik';
 
-	/** Die vier Bereiche der Tab-Leiste, ihre Unterseiten und die Einstellungen. */
-	const BEREICHE = ['/aktiv', '/verlauf', '/stumm', '/regeln', '/einstellungen', '/alarm/'];
-	const daten_laden = () => refreshAll();
+	/** Die Bereiche der Tab-Leiste und die Einstellungen. */
+	const BEREICHE = ['/tafel', '/verlauf', '/einstellungen'];
 
 	/** Ab dieser Zugstrecke (px, schon gedämpft) löst Loslassen aus. */
 	const SCHWELLE = 70;
@@ -46,12 +45,15 @@
 		return false;
 	}
 
+	/** Eine Fläche mit eigenen Gesten, etwa zum Zeichnen: Ein Strich nach unten zieht nicht die Seite mit. */
+	const eigene_gesten = (ziel: EventTarget | null) => ziel instanceof Element && getComputedStyle(ziel).touchAction === 'none';
+
 	async function neu_laden() {
 		if (laedt) return;
 		laedt = true;
 		const start = Date.now();
 		try {
-			await daten_laden();
+			await alles_laden();
 		} finally {
 			// Mindestens kurz sichtbar, sonst wirkt es, als passierte nichts.
 			const rest = 450 - (Date.now() - start);
@@ -72,6 +74,7 @@
 				beschaeftigt() ||
 				window.scrollY > 0 ||
 				e.touches.length !== 1 ||
+				eigene_gesten(e.target) ||
 				innen_gescrollt(e.target)
 			)
 				return;
@@ -92,11 +95,11 @@
 			zug = Math.min(MAX, roh * 0.5);
 			if (e.cancelable) e.preventDefault();
 		};
-		const ende = () => {
+		const ende = (e: TouchEvent) => {
 			if (start_y === null) return;
 			start_y = null;
 			zug_aktiv = false;
-			if (zug >= SCHWELLE) {
+			if (zug >= SCHWELLE && e.type === 'touchend') {
 				tick();
 				void neu_laden();
 			}

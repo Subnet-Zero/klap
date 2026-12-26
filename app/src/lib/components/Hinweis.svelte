@@ -1,16 +1,27 @@
 <script lang="ts">
 	/** Der Hinweis aus lib/hinweis.svelte.ts, am iPhone über der Tab-Kapsel (aus Styr). */
 	import { fly } from 'svelte/transition';
-	import { hinweis, hinweis_weg } from '#lib/hinweis.svelte';
+	import { hinweis, hinweis_weg, type Hinweis } from '#lib/hinweis.svelte';
+	import { stelle_halten } from '#lib/stelle';
 
 	const ruhig =
 		typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-	async function rueckgaengig() {
-		const r = hinweis.aktuell?.rueckgaengig;
-		hinweis_weg();
-		await r?.();
+	/** Der Hinweis, auf den der Finger kam. Löst ihn bis zum Loslassen ein neuer ab, gilt der Tipp trotzdem ihm. */
+	let gemeint: Hinweis | null = null;
+	async function rueckgaengig(e: MouseEvent) {
+		const h = (e.detail && gemeint) || hinweis.aktuell;
+		gemeint = null;
+		if (h === hinweis.aktuell) hinweis_weg();
+		await h?.rueckgaengig?.();
 	}
+
+	/* Geht der Knopf, gilt an seiner Stelle einen Augenblick lang kein Tipp: Der zweite eines Doppeltipps schickte sonst den Schnelltext darunter auf die Tafel. */
+	let knopf: HTMLButtonElement | undefined = $state();
+	$effect.pre(() => {
+		if (!hinweis.aktuell) return;
+		return () => stelle_halten(knopf, platz);
+	});
 
 	/*
 	 * Als Popover liegt der Hinweis in der obersten Ebene, auch über einem
@@ -33,7 +44,7 @@
 		>
 			<span>{hinweis.aktuell.text}</span>
 			{#if hinweis.aktuell.rueckgaengig}
-				<button type="button" onclick={rueckgaengig}>Rückgängig</button>
+				<button type="button" bind:this={knopf} onpointerdown={() => (gemeint = hinweis.aktuell)} onclick={rueckgaengig}>Rückgängig</button>
 			{/if}
 		</div>
 	{/if}
@@ -78,15 +89,21 @@
 		border-radius: var(--radius-gross);
 		background: #2c2c2e;
 		color: #fff;
-		font-size: var(--unterzeile);
+		/* Er soll auch bei großer Schrift nicht die halbe Seite verdecken; „Rückgängig“ rückt dann unter den Text. */
+		flex-wrap: wrap;
+		row-gap: 0;
+		font-size: min(var(--unterzeile), 28px);
 		box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
 	}
 
 	.hinweis span {
-		flex: 1;
+		flex: 1 1 min-content;
+		min-width: 0;
+		overflow-wrap: break-word;
 	}
 
 	button {
+		margin-left: auto;
 		min-height: var(--treffflaeche);
 		padding: 0 var(--raum-2);
 		background: none;

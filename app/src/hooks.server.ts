@@ -1,19 +1,42 @@
-import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
+import type { Handle, HandleServerError, ServerInit } from '@sveltejs/kit/hooks';
 import { json, redirect } from '@sveltejs/kit';
 import { dev } from '$app/env';
 import { SCHEIN_BENUTZER } from '$app/env/private';
 import { SITZUNGS_COOKIE } from '#lib/server/auth';
-import { SITZUNGSDAUER_MS, benutzer_holen, benutzer_uebernehmen, sitzung_pruefen } from '#lib/server/konten';
+import { wiederfinden } from '#lib/server/aktionen';
+import { alle_schliessen } from '#lib/server/live';
+import { SITZUNGSDAUER_MS, benutzer_holen, benutzer_uebernehmen, sitzung_pruefen, sitzungen_umstellen } from '#lib/server/konten';
 import { metriken_starten } from '#lib/server/metriken';
 
-export const init: ServerInit = () => {
+export const init: ServerInit = async () => {
 	metriken_starten();
+	// Ohne das wartet der Server beim Beenden auf jede offene App. Beim Entwickeln beendet Strg-C ihn ohnehin.
+	if (!dev) for (const s of ['SIGTERM', 'SIGINT']) process.once(s, alle_schliessen);
+	for (const tun of [wiederfinden, sitzungen_umstellen]) await tun().catch((e) => console.error('[start]', (e as Error).message));
 };
+
+/** Was niemand erwartet hat, kommt ins Log, und in der App steht ein Satz, den man lesen kann. */
+export const handleError: HandleServerError = ({ kind, error, event }) => {
+	if (kind !== 'unknown') return;
+	console.error(`[fehler] ${event.request.method} ${event.url.pathname}`, error);
+	return { message: 'Klap kommt gerade nicht an seine Daten. Gleich noch einmal versuchen.' };
+};
+
+/** Niemand rahmt Klap ein, um einen Tipp auf „Senden“ zu stehlen. */
+const SCHUTZ = { 'content-security-policy': "frame-ancestors 'none'", 'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin' };
+/** An jeder Antwort: Daran erkennt der Service Worker, dass Klap selbst antwortet und nicht der Proxy davor. */
+const ZEICHEN = { 'x-klap': '1' };
 
 /** Wege, die ohne Anmeldung erreichbar sein müssen. */
 const offen = ['/anmelden', '/abmelden', '/abgemeldet', '/gesundheit', '/metrics', '/manifest.webmanifest', '/service-worker.js'];
 
-export const handle: Handle = async ({ event, resolve }) => {
+export const handle: Handle = async (anfrage) => {
+	const antwort = await einlassen(anfrage);
+	for (const [k, w] of Object.entries({ ...SCHUTZ, ...ZEICHEN })) if (!antwort.headers.has(k)) antwort.headers.set(k, w);
+	return antwort;
+};
+
+const einlassen: Handle = async ({ event, resolve }) => {
 	const sitzungs_id = event.cookies.get(SITZUNGS_COOKIE);
 
 	if (dev && SCHEIN_BENUTZER) {

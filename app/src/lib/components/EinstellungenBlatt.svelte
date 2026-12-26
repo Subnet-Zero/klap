@@ -14,25 +14,11 @@
 	import { fade } from 'svelte/transition';
 	import { cubicOut, quintOut } from 'svelte/easing';
 	import { page } from '$app/state';
-	import { preloadData, refreshAll } from '$app/navigation';
-	import { blatt_schliessen, type EinstellungenDaten } from '#lib/einstellungen';
+	import { blatt_schliessen } from '#lib/einstellungen';
+	import { stand_laden } from '#lib/klap.svelte';
 	import EinstellungenInhalt from './EinstellungenInhalt.svelte';
 
 	const offen = $derived(!!page.state.einstellungen);
-
-	/** Zuletzt gezeigter Stand – das Blatt braucht ihn noch beim Wegfahren. */
-	let daten = $state<EinstellungenDaten | null>(null);
-
-	async function laden() {
-		const r = await preloadData('/einstellungen');
-		if (r.type === 'loaded') daten = r.data as EinstellungenDaten;
-	}
-
-	/** Nach einer Änderung: erst die Seite darunter (Zahl, Banner), dann das Blatt. */
-	async function neu_laden() {
-		await refreshAll();
-		await laden();
-	}
 
 	let blatt: HTMLDivElement | undefined = $state();
 	let inhalt: HTMLDivElement | undefined = $state();
@@ -47,10 +33,13 @@
 		if (!offen) return;
 		untrack(() => {
 			zug = 0;
+			// Ging es zu, während ein Finger daran zog, hob der sich woanders ab.
+			zieht = false;
+			finger = null;
 			inhalt?.scrollTo(0, 0);
 			const a = document.querySelector('[data-avatar]')?.getBoundingClientRect();
 			if (a) anker_oben = Math.max(8, a.top + (a.height - 40) / 2);
-			if (!daten) void laden();
+			void stand_laden();
 		});
 		document.documentElement.classList.add('einstellungen-offen');
 		void tick().then(() => blatt?.focus({ preventScroll: true }));
@@ -95,6 +84,8 @@
 	let zug = $state(0);
 	let zieht = $state(false);
 	let start_y = 0;
+	/** Der Finger, der zieht. Ein zweiter ändert daran nichts. */
+	let finger: number | null = null;
 	let verlauf_y: { y: number; t: number }[] = [];
 
 	function zug_start(y: number) {
@@ -111,9 +102,12 @@
 		if (verlauf_y.length > 5) verlauf_y.shift();
 	}
 
-	function zug_ende() {
+	/** `abgebrochen`: Anruf oder Zurück-Geste, niemand hat losgelassen. */
+	function zug_ende(abgebrochen = false) {
 		if (!zieht) return;
 		zieht = false;
+		finger = null;
+		if (abgebrochen) return void (zug = 0);
 		const a = verlauf_y[0];
 		const b = verlauf_y[verlauf_y.length - 1];
 		const tempo = a && b && b.t > a.t ? (b.y - a.y) / (b.t - a.t) : 0;
@@ -123,13 +117,17 @@
 	}
 
 	function zeiger_runter(e: PointerEvent) {
-		if (e.button !== 0) return;
+		if (e.button !== 0 || zieht) return;
 		if ((e.target as HTMLElement).closest('button, a, input')) return;
+		finger = e.pointerId;
 		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 		zug_start(e.clientY);
 	}
 	function zeiger_weiter(e: PointerEvent) {
-		if (zieht) zug_weiter(e.clientY);
+		if (zieht && e.pointerId === finger) zug_weiter(e.clientY);
+	}
+	function zeiger_hoch(e: PointerEvent) {
+		if (e.pointerId === finger) zug_ende(e.type === 'pointercancel');
 	}
 
 	/** Im Inhalt: Wischt der Finger am Ende weiter nach oben, schiebt das das Blatt weg. */
@@ -137,7 +135,7 @@
 		let y0: number | null = null;
 		let am_ende = false;
 		const start = (e: TouchEvent) => {
-			if (e.touches.length !== 1 || (e.target as Element).closest('dialog')) return;
+			if (e.touches.length !== 1 || zieht || (e.target as Element).closest('dialog')) return void (y0 = null);
 			y0 = e.touches[0].clientY;
 			am_ende = knoten.scrollTop + knoten.clientHeight >= knoten.scrollHeight - 1;
 		};
@@ -151,9 +149,11 @@
 			e.preventDefault();
 			zug_weiter(Math.min(y, start_y));
 		};
-		const ende = () => {
+		const ende = (e: TouchEvent) => {
+			// Hebt nur der zweite Finger ab, zieht der erste weiter.
+			if (e.touches.length) return;
 			y0 = null;
-			zug_ende();
+			zug_ende(e.type === 'touchcancel');
 		};
 		knoten.addEventListener('touchstart', start, { passive: true });
 		knoten.addEventListener('touchmove', weiter, { passive: false });
@@ -187,7 +187,7 @@
 
 <svelte:window onkeydown={taste} />
 
-{#if offen && daten}
+{#if offen}
 	<!-- Der Grund ist nur eine Abkürzung: Profilbild, Escape und Zurück tun dasselbe. -->
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 	<div class="grund" transition:fade={{ duration: 260 }} style:opacity={grund_deckt} onclick={blatt_schliessen}></div>
@@ -210,14 +210,14 @@
 			class="kopf"
 			onpointerdown={zeiger_runter}
 			onpointermove={zeiger_weiter}
-			onpointerup={zug_ende}
-			onpointercancel={zug_ende}
+			onpointerup={zeiger_hoch}
+			onpointercancel={zeiger_hoch}
 		>
 			<h2 id="einstellungen-blatt-titel">Einstellungen</h2>
 		</header>
 
 		<div class="inhalt" bind:this={inhalt} use:inhalt_wischen>
-			<EinstellungenInhalt data={daten} {neu_laden} />
+			<EinstellungenInhalt />
 		</div>
 
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -225,8 +225,8 @@
 			class="griffzone"
 			onpointerdown={zeiger_runter}
 			onpointermove={zeiger_weiter}
-			onpointerup={zug_ende}
-			onpointercancel={zug_ende}
+			onpointerup={zeiger_hoch}
+			onpointercancel={zeiger_hoch}
 		>
 			<span class="griff" aria-hidden="true"></span>
 		</div>
@@ -292,7 +292,7 @@
 	}
 
 	h2 {
-		font-size: var(--gross-titel);
+		font-size: min(var(--gross-titel), 12vw);
 		font-weight: 700;
 		letter-spacing: 0.01em;
 		line-height: 1.1;

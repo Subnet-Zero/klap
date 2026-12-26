@@ -17,7 +17,8 @@
 	 */
 	import '../app.css';
 	import { flushSync, onMount, untrack } from 'svelte';
-	import { navigating, page } from '$app/state';
+	import { browser } from '$app/env';
+	import { navigating, page, updated } from '$app/state';
 	import { afterNavigate, goto, onNavigate, preloadCode } from '$app/navigation';
 	import Symbol from '#lib/components/Symbol.svelte';
 	import Aktualisieren from '#lib/components/Aktualisieren.svelte';
@@ -28,9 +29,14 @@
 	import { merken } from '#lib/verlauf.svelte';
 	import { kapsel_gross, kapsel_rollen } from '#lib/kapsel';
 	import type { Symbolname } from '#lib/symbole';
-	import { live_starten } from '#lib/klap.svelte';
+	import { entwurf, live_starten, stand_uebernehmen } from '#lib/klap.svelte';
 
 	let { data, children } = $props();
+
+	// Was mit der Seite kam. Danach hält `lib/klap.svelte.ts` es frisch.
+	untrack(() => {
+		if (browser && data.stand) stand_uebernehmen(data.stand);
+	});
 
 	const TABS: { href: string; text: string; symbol: Symbolname }[] = [
 		{ href: '/tafel', text: 'Tafel', symbol: 'tafel' },
@@ -139,6 +145,20 @@
 	onMount(() => {
 		if (!data.benutzer) return;
 		return live_starten();
+	});
+
+	/*
+	 * Nach einem Update liefe die alte Fassung weiter, bis jemand die App
+	 * wegwischt: iOS hält sie tagelang im Hintergrund. Deshalb beim
+	 * Aufwachen nachsehen und neu laden, solange nichts angefangen ist.
+	 */
+	onMount(() => {
+		const aufgewacht = async () => {
+			if (document.visibilityState !== 'visible' || !(await updated.check().catch(() => false))) return;
+			if (!entwurf.veraendert && !document.querySelector('dialog[open]') && !page.state.einstellungen) location.reload();
+		};
+		document.addEventListener('visibilitychange', aufgewacht);
+		return () => document.removeEventListener('visibilitychange', aufgewacht);
 	});
 
 	/*

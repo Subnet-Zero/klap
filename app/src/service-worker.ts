@@ -4,7 +4,7 @@
 /// <reference lib="webworker" />
 
 /**
- * Service Worker von Klap, aus Klap und Vink: kein Zwischenspeicher
+ * Service Worker von Klap: kein Zwischenspeicher
  * und keine Mitteilungen. Ein altes Bild der Tafel ohne Netz wäre
  * falsch, und senden geht ohne Netz ohnehin nicht.
  *
@@ -49,16 +49,16 @@ button:active{opacity:.6}
 <p>Klap erreicht den Server gerade nicht, deshalb steht hier kein alter Stand.</p>
 <button onclick="location.reload()">Erneut versuchen</button>
 </main>
-<script>addEventListener('online',()=>location.reload());setInterval(()=>navigator.onLine&&fetch('/gesundheit',{cache:'no-store'}).then(a=>a.ok&&location.reload()).catch(()=>{}),15000)</script>
+<script>addEventListener('online',()=>location.reload());const nachsehen=()=>navigator.onLine&&fetch('/gesundheit',{cache:'no-store'}).then(a=>a.ok&&location.reload()).catch(()=>{});for(const s of [1,3,6])setTimeout(nachsehen,s*1000);setInterval(nachsehen,15000)</script>
 </body></html>`;
+
+const ohne_netz = () => new Response(OHNE_NETZ, { status: 503, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+/** Klap kennzeichnet alle seine Antworten (hooks.server.ts), auch Fehler beim Anmelden. Ohne das Zeichen antwortet der Proxy davor, weil Klap gerade neu startet. Seine leere Seite bliebe in der App für immer stehen. */
+const vom_proxy = (a: Response) => [502, 503, 504].includes(a.status) && !a.headers.has('x-klap');
 
 sw.addEventListener('fetch', (event) => {
 	const anfrage = event.request;
 	if (anfrage.mode !== 'navigate' || anfrage.method !== 'GET') return;
 	if (new URL(anfrage.url).origin !== sw.location.origin) return;
-	event.respondWith(
-		fetch(anfrage).catch(
-			() => new Response(OHNE_NETZ, { status: 503, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } })
-		)
-	);
+	event.respondWith(fetch(anfrage).then((a) => (vom_proxy(a) ? ohne_netz() : a), ohne_netz));
 });

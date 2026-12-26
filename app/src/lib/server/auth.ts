@@ -12,9 +12,23 @@ export const SITZUNGS_COOKIE = 'klap_sitzung';
 
 let konfiguration: oidc.Configuration | undefined;
 
+/** So lange darf der Anmeldedienst für eine Antwort brauchen. Ohne Angabe wären es 30 Sekunden vor einer leeren Seite. */
+const FRIST_S = 8;
+
 export async function hole_konfiguration(): Promise<oidc.Configuration> {
-	konfiguration ??= await oidc.discovery(new URL(OIDC_ISSUER), OIDC_CLIENT_ID, OIDC_CLIENT_SECRET);
+	konfiguration ??= await oidc.discovery(new URL(OIDC_ISSUER), OIDC_CLIENT_ID, OIDC_CLIENT_SECRET, undefined, { timeout: FRIST_S });
 	return konfiguration;
+}
+
+/** Wohin nach dem Anmelden: nur auf eigene Seiten. Der Browser liest auch `/\\fremd.de` und `/<Tab>/fremd.de` als fremde Adresse. */
+export function sicheres_ziel(weiter: string | null | undefined): string {
+	if (!weiter?.startsWith('/')) return '/';
+	try {
+		const u = new URL(weiter, 'http://klap.invalid');
+		return u.origin === 'http://klap.invalid' ? u.pathname + u.search + u.hash : '/';
+	} catch {
+		return '/';
+	}
 }
 
 /** Schritt 1: Wohin schicken wir den Browser? */
@@ -42,7 +56,7 @@ export async function anmeldung_abschliessen(aktuelle_url: URL, code_verifier: s
 		expectedState: erwarteter_state
 	});
 	const a = tokens.claims() as Record<string, unknown> | undefined;
-	if (!a?.sub) throw new Error('Authentik hat kein sub geliefert.');
+	if (!a?.sub) throw new Error('Der Anbieter hat kein sub geliefert.');
 	return {
 		sub: String(a.sub),
 		benutzername: String(a.preferred_username ?? a.sub),

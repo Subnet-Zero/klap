@@ -4,14 +4,21 @@
  * verhindert hat), wird gezählt und stößt das Live-Bild an.
  */
 import { error } from '@sveltejs/kit';
-import { hat_punkte, aus_zeilen, leere_zeilen, sind_zeilen, type Entwurf } from '#lib/tafel/raster';
+import { ICONS, hat_punkte, aus_zeilen, leere_zeilen, sind_zeilen, type Entwurf } from '#lib/tafel/raster';
 import * as tafel from './tafel';
 import { TafelFehler } from './tafel';
 import * as verlauf from './verlauf';
-import type { Art } from './verlauf';
+import type { Art, Eintrag } from './verlauf';
 import { anstossen } from './live';
 import { zaehlen } from './metriken';
 import type { Benutzer } from './konten';
+
+/** Der JSON-Körper einer Anfrage. `null`, eine Zahl oder eine Liste ist keiner. */
+export async function koerper(anfrage: Request): Promise<Record<string, unknown>> {
+	const k: unknown = await anfrage.json().catch(() => null);
+	if (!k || typeof k !== 'object' || Array.isArray(k)) error(400, 'Die Anfrage ist beschädigt.');
+	return k as Record<string, unknown>;
+}
 
 /** 1 Minute bis 1 Stunde. Die App bietet 5, 15 und 60 Minuten an, Rückgängig die Restzeit. */
 export function sekunden_pruefen(wert: unknown): number {
@@ -35,7 +42,7 @@ export function entwurf_pruefen(e: unknown): Entwurf | null {
 		d.zeile1.length <= 60 &&
 		d.zeile2.length <= 60 &&
 		['links', 'mitte', 'rechts'].includes(String(d.ausrichtung)) &&
-		(d.symbol === null || (typeof d.symbol === 'string' && /^[a-z_]{1,20}$/.test(d.symbol)));
+		(d.symbol === null || (typeof d.symbol === 'string' && Object.hasOwn(ICONS, d.symbol)));
 	if (!ok) error(400, 'Der Entwurf ist beschädigt.');
 	return { zeile1: d.zeile1 as string, zeile2: d.zeile2 as string, ausrichtung: d.ausrichtung as Entwurf['ausrichtung'], symbol: (d.symbol as string | null) ?? null };
 }
@@ -45,47 +52,54 @@ export function zeilen_pruefen(z: unknown): string[] {
 	return z;
 }
 
-export type Antwort = { ok: true; eintrag: string } | { ok: false; fehler: string; ergebnis: tafel.Ergebnis };
+export type Antwort = { ok: true; eintrag: string | null } | { ok: false; fehler: string; ergebnis: tafel.Ergebnis };
 
-async function ausfuehren(
-	b: Benutzer,
-	art: Art,
-	bezeichnung: string,
-	zeilen: string[] | null,
-	sekunden: number,
-	entwurf: Entwurf | null,
-	tun: () => Promise<unknown>
-): Promise<Antwort & { status: number }> {
+/** Der Verlauf ist Beiwerk: Steht die Nachricht auf der Tafel, ist sie gezeigt, auch wenn er sich gerade nicht schreiben lässt. */
+async function vermerken<T>(tun: () => Promise<T>): Promise<T | null> {
 	try {
-		await tun();
-		zaehlen(art, 'gezeigt');
-		const e = await verlauf.eintragen({ sub: b.sub, von: b.anzeigename, art, bezeichnung, zeilen, sekunden, ergebnis: 'gezeigt', entwurf });
-		anstossen();
-		return { ok: true, eintrag: e.id, status: 200 };
+		return await tun();
+	} catch (e) {
+		console.error('[verlauf] nicht geschrieben:', (e as Error).message);
+		return null;
+	}
+}
+
+async function ausfuehren(b: Benutzer, was: Pick<Eintrag, 'art' | 'bezeichnung' | 'zeilen' | 'sekunden' | 'entwurf'>, tun: (danach: () => Promise<Eintrag | null>) => Promise<Eintrag | null>): Promise<Antwort & { status: number }> {
+	const eintragen = (ergebnis: tafel.Ergebnis) => vermerken(() => verlauf.eintragen({ sub: b.sub, von: b.anzeigename, ...was, ergebnis }));
+	try {
+		const e = await tun(() => eintragen('gezeigt'));
+		zaehlen(was.art, 'gezeigt');
+		return { ok: true, eintrag: e?.id ?? null, status: 200 };
 	} catch (f) {
 		if (!(f instanceof TafelFehler)) throw f;
-		zaehlen(art, f.ergebnis);
+		zaehlen(was.art, f.ergebnis);
 		// Was nie bei HA ankam (HA weg), gehört nicht in den Verlauf der Tafel.
-		if (f.ergebnis !== 'ha_weg')
-			await verlauf.eintragen({ sub: b.sub, von: b.anzeigename, art, bezeichnung, zeilen, sekunden, ergebnis: f.ergebnis, entwurf });
-		anstossen();
+		if (f.ergebnis !== 'ha_weg') await eintragen(f.ergebnis);
 		return { ok: false, fehler: f.message, ergebnis: f.ergebnis, status: f.status };
+	} finally {
+		anstossen();
 	}
 }
 
 export function zeigen(b: Benutzer, art: 'text' | 'zeichnung' | 'schnelltext', zeilen: string[], sekunden: number, bezeichnung: string, entwurf: Entwurf | null) {
 	if (!hat_punkte(aus_zeilen(zeilen))) error(400, 'Noch nichts zu zeigen. Erst Text eingeben oder zeichnen.');
-	return ausfuehren(b, art, bezeichnung, zeilen, sekunden, entwurf, () => tafel.bild_zeigen(zeilen, sekunden, bezeichnung, b.anzeigename));
+	return ausfuehren(b, { art, bezeichnung, zeilen, sekunden, entwurf }, (danach) => tafel.bild_zeigen(zeilen, sekunden, { art, bezeichnung, von: b.anzeigename, entwurf }, danach));
 }
 
 export async function datum(b: Benutzer, sekunden: number) {
-	const r = await ausfuehren(b, 'datum', 'Datum', null, sekunden, null, () => tafel.datum_zeigen(sekunden, b.anzeigename));
-	if (r.ok) {
-		// Das Bild in der Geräteschrift erst, wenn die Tafel umgeklappt hat.
+	let dieses: tafel.Gesendet | null = null;
+	const r = await ausfuehren(b, { art: 'datum', bezeichnung: 'Datum', zeilen: null, sekunden, entwurf: null }, (danach) =>
+		tafel.datum_zeigen(sekunden, { art: 'datum', bezeichnung: 'Datum', von: b.anzeigename, entwurf: null }, () => {
+			dieses = tafel.zuletzt_gesendet();
+			return danach();
+		})
+	);
+	if (r.ok && r.eintrag) {
+		// Das Bild in der Geräteschrift erst, wenn die Tafel umgeklappt hat, und nur, solange es noch dasteht.
 		const id = r.eintrag;
 		setTimeout(async () => {
-			const z = await tafel.tafel_lesen(true);
-			if (z) await verlauf.ergaenzen(id, { zeilen: z });
+			const zeilen = await tafel.tafel_lesen(true);
+			if (zeilen && tafel.noch_dieselbe(dieses)) await vermerken(() => verlauf.ergaenzen(id, { zeilen }));
 		}, 4000);
 	}
 	return r;
@@ -93,36 +107,52 @@ export async function datum(b: Benutzer, sekunden: number) {
 
 /**
  * Tafel leeren. Gibt mit, was vorher lief, damit „Rückgängig“ es
- * wiederherstellen kann: eine eigene Nachricht mit ihrer Restzeit, sonst
+ * wiederherstellen kann: die Nachricht mit ihrer Restzeit, sonst
  * das normale Programm (dann beendet Rückgängig das leere Bild). War
  * schon leer, gilt dasselbe: ein leeres Bild nimmt /api/zeigen nicht an.
  */
 export async function leeren(b: Benutzer, sekunden: number) {
-	const vorher = tafel.laufende_nachricht();
-	const zeilen_vorher = vorher ? await tafel.tafel_lesen(true) : null;
-	if (vorher) await verlauf.laufenden_beenden();
-	const r = await ausfuehren(b, 'leer', 'Leer', leere_zeilen(), sekunden, null, () =>
-		tafel.bild_zeigen(leere_zeilen(), sekunden, 'Leer', b.anzeigename)
+	const lief: { nachricht: Awaited<ReturnType<typeof tafel.laufende_nachricht>> } = { nachricht: null };
+	const r = await ausfuehren(b, { art: 'leer', bezeichnung: 'Leer', zeilen: leere_zeilen(), sekunden, entwurf: null }, (danach) =>
+		tafel.bild_zeigen(
+			leere_zeilen(),
+			sekunden,
+			{ art: 'leer', bezeichnung: 'Leer', von: b.anzeigename, entwurf: null },
+			async () => {
+				// Erst jetzt: Scheitert das Leeren, läuft die Nachricht ja weiter.
+				await vermerken(verlauf.laufenden_beenden);
+				return danach();
+			},
+			async () => (lief.nachricht = await tafel.laufende_nachricht())
+		)
 	);
+	const vorher = lief.nachricht;
 	const rest = vorher ? Math.round((vorher.laeuft_ab - Date.now()) / 1000) : 0;
 	return {
 		...r,
 		vorher:
-			vorher && zeilen_vorher && zeilen_vorher.some((z) => z.includes('X')) && rest >= 60
-				? { art: 'zeigen' as const, zeilen: zeilen_vorher, sekunden: Math.min(3600, rest), bezeichnung: vorher.bezeichnung }
+			vorher && rest >= 60
+				? { art: 'zeigen' as const, als: vorher.art === 'text' || vorher.art === 'schnelltext' ? vorher.art : ('zeichnung' as const), zeilen: vorher.zeilen, sekunden: Math.min(3600, rest), bezeichnung: vorher.bezeichnung, entwurf: vorher.entwurf }
 				: { art: 'beenden' as const }
 	};
 }
 
 export async function beenden(b: Benutzer) {
 	try {
-		await tafel.beenden(b.anzeigename);
-		await verlauf.laufenden_beenden();
+		await tafel.beenden(b.anzeigename, () => vermerken(verlauf.laufenden_beenden));
 		zaehlen('beenden', 'gezeigt');
-		anstossen();
 		return { ok: true as const, status: 200 };
 	} catch (f) {
 		if (!(f instanceof TafelFehler)) throw f;
 		return { ok: false as const, fehler: f.message, ergebnis: f.ergebnis, status: f.status };
+	} finally {
+		anstossen();
 	}
+}
+
+/** Beim Start: Läuft noch etwas aus Klap, soll es seinen Namen behalten. */
+export async function wiederfinden() {
+	const e = (await verlauf.lesen()).find((x) => x.ergebnis === 'gezeigt');
+	const laeuft_ab = e ? Date.parse(e.um) + e.sekunden * 1000 : 0;
+	if (e && !e.beendet_um && laeuft_ab > Date.now()) tafel.zuletzt_setzen({ art: e.art, bezeichnung: e.bezeichnung, von: e.von, entwurf: e.entwurf ?? null, laeuft_ab, geschrieben: null });
 }

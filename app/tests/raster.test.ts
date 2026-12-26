@@ -41,4 +41,13 @@ describe('raster', () => {
 			expect(r.zu_lang).toBe(zu_lang);
 		}
 	});
+
+	it('ein ü aus zwei Zeichen ist ein ü', () => {
+		const f = { zeile1: 'Tür', zeile2: '', ausrichtung: 'mitte', symbol: null } as const;
+		expect(setzen({ ...f, zeile1: 'Tür'.normalize('NFD') }).raster).toEqual(setzen(f).raster);
+	});
+
+	it('ein Symbol, das es nicht gibt, ist keins', () => {
+		for (const symbol of ['constructor', 'toString', 'gibtsnicht']) expect(setzen({ zeile1: '', zeile2: '', ausrichtung: 'mitte', symbol }).leer).toBe(true);
+	});
 });

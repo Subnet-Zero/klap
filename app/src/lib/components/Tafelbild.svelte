@@ -25,19 +25,27 @@
 	} = $props();
 
 	let canvas: HTMLCanvasElement | undefined = $state();
+	/** Null, bis es das erste Mal ausgemessen ist. Vorher zu malen, hieße doppelt malen. */
 	let breite = $state(0);
+	/** Im Verlauf sind es bis zu 200 Bilder, zu sehen ist davon eine Handvoll. */
+	let in_sicht = $state(false);
 	const bild = $derived(raster ?? (zeilen ? aus_zeilen(zeilen) : null));
 
 	$effect(() => {
-		void breite;
-		if (canvas) malen(canvas, bild);
+		if (canvas && breite && in_sicht) malen(canvas, bild, { css: breite });
 	});
 
 	onMount(() => {
 		if (!canvas) return;
-		const b = new ResizeObserver(() => (breite = canvas!.clientWidth));
-		b.observe(canvas);
-		return () => b.disconnect();
+		const mass = new ResizeObserver(([e]) => (breite = e.contentRect.width));
+		mass.observe(canvas);
+		// Mit Vorlauf, damit beim Rollen nichts leer hereinkommt.
+		const sicht = new IntersectionObserver((e) => (in_sicht = e.at(-1)!.isIntersecting), { rootMargin: '600px 0px' });
+		sicht.observe(canvas);
+		return () => {
+			mass.disconnect();
+			sicht.disconnect();
+		};
 	});
 </script>
 

@@ -5,18 +5,13 @@
 	 * wieder – wie in Styr. Ab 768 px führt es auf die Seite.
 	 */
 	import { page } from '$app/state';
-	import { preloadData, pushState } from '$app/navigation';
+	import { pushState } from '$app/navigation';
 	import { als_blatt, blatt_schliessen } from '#lib/einstellungen';
 	import { tick } from '#lib/haptik';
 	import Plakette from './Plakette.svelte';
 
 	const b = $derived(page.data.benutzer as { anzeigename: string; bild: string | null; farbe: string | null } | null);
 	const offen = $derived(!!page.state.einstellungen);
-
-	/** Schon beim Aufsetzen des Fingers laden, damit das Blatt sofort kommt. */
-	function vorladen() {
-		if (als_blatt()) void preloadData('/einstellungen').catch(() => {});
-	}
 
 	function tippen(e: MouseEvent) {
 		if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0 || !als_blatt()) return;
@@ -35,7 +30,6 @@
 	data-sveltekit-preload-data="off"
 	aria-label={offen ? 'Einstellungen schließen' : `Angemeldet als ${b?.anzeigename ?? ''}. Einstellungen`}
 	aria-expanded={offen}
-	onpointerdown={vorladen}
 	onclick={tippen}
 >
 	<Plakette anzeigename={b?.anzeigename} bildUrl={b?.bild ?? null} farbe={b?.farbe ?? null} groesse={32} />

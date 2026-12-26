@@ -1,0 +1,30 @@
+<!doctype html>
+<!-- Für Fehler außerhalb der App: beim Anmelden und Abmelden. Die Seiten selbst haben `routes/+error.svelte`. In der App vom Home-Bildschirm gibt es keinen Knopf zum Neuladen, deshalb steht hier einer. -->
+<html lang="de">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f2f2f7" />
+		<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000" />
+		<title>Das hat nicht geklappt – Klap</title>
+		<style>
+			:root { color-scheme: light dark; --grund: #f2f2f7; --text: #1c1c1e; --zweit: #66666a; --akzent: #111113; --auf: #cfe83a; font: -apple-system-body; }
+			@media (prefers-color-scheme: dark) { :root { --grund: #000; --text: #f2f2f7; --zweit: #98989f; --akzent: #cfe83a; --auf: #111113; } }
+			html, body { margin: 0; height: 100%; background: var(--grund); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+			main { min-height: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; padding: max(24px, env(safe-area-inset-top)) 32px max(24px, env(safe-area-inset-bottom)); }
+			h1 { font-size: 1.4em; margin: 0; }
+			p { margin: 0; max-width: 24rem; line-height: 1.4; color: var(--zweit); }
+			a { margin-top: 12px; display: inline-flex; align-items: center; min-height: 44px; padding: 0 24px; border-radius: 999px; background: var(--akzent); color: var(--auf); font-weight: 600; text-decoration: none; }
+			a:active { opacity: 0.6; }
+			small { color: var(--zweit); }
+		</style>
+	</head>
+	<body>
+		<main>
+			<h1>Das hat nicht geklappt</h1>
+			<p>%sveltekit.error.message%</p>
+			<a href="/tafel">Noch einmal versuchen</a>
+			<small>Fehler %sveltekit.status%</small>
+		</main>
+	</body>
+</html>

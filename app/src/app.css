@@ -557,9 +557,19 @@ button.zeile:active {
 	min-width: 0;
 }
 
+/* Passt beides bei großer Schrift nicht nebeneinander, rückt der Wert darunter, statt das Wort links zu zerlegen. */
+.zeile:has(> .haupt) {
+	flex-wrap: wrap;
+	row-gap: 2px;
+}
+
 .zeile > .haupt {
-	flex: 1;
+	flex: 1 1 5em;
 	min-width: 0;
+}
+
+.zeile > .haupt + * {
+	margin-left: auto;
 }
 
 .zeile .haupt {
@@ -647,7 +657,8 @@ button.zeile:active {
 	border: 0;
 	background: none;
 	color: var(--text);
-	font-size: var(--hinweis);
+	/* Wie in iOS wächst sie nicht beliebig mit, sonst passt „15 Min.“ nicht mehr hinein. */
+	font-size: min(var(--hinweis), 20px);
 	font-weight: 500;
 	text-decoration: none;
 	cursor: pointer;

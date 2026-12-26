@@ -107,8 +107,9 @@ function symbol_setzen(r: Raster, name: string, x: number, y: number, s: number)
  */
 export function setzen(e: Entwurf): { raster: Raster; leer: boolean; zu_lang: boolean } {
 	const raster = leeres_raster();
-	const zeilen = [e.zeile1, e.zeile2].map((l) => l.trim()).filter(Boolean);
-	const mit_symbol = Boolean(e.symbol && ICONS[e.symbol]);
+	// NFC: Aus einem Dateinamen eingefügt, ist ein ü manchmal ein u mit einem Zeichen dahinter, und auf der Tafel stünde „u?“.
+	const zeilen = [e.zeile1, e.zeile2].map((l) => l.normalize('NFC').trim()).filter(Boolean);
+	const mit_symbol = Boolean(e.symbol && Object.hasOwn(ICONS, e.symbol));
 	if (!zeilen.length && !mit_symbol) return { raster, leer: true, zu_lang: false };
 
 	const symbol_breite = mit_symbol ? Math.max(...ICONS[e.symbol!].map((l) => l.length)) : 0;

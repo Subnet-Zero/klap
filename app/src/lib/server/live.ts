@@ -8,25 +8,31 @@
 import { zustand_lesen, type Zustand } from './tafel';
 
 type Hoerer = (z: Zustand) => void;
-const hoerer = new Set<Hoerer>();
+/** Je Gerät, was es zuletzt bekam. Wer neu dazukommt, bekommt immer etwas. */
+const hoerer = new Map<Hoerer, string>();
 let letzter: Zustand | null = null;
-let letzter_schluessel = '';
 let takt: ReturnType<typeof setInterval> | undefined;
 let laeuft = false;
 
+/** Älter ist er nicht mehr zu gebrauchen: Schaute niemand zu, ist er vielleicht von gestern. */
+const FRISCH_MS = 4000;
+
 const schluessel = (z: Zustand) => JSON.stringify({ ...z, jetzt: 0 });
+
+/** `jetzt` immer von eben: Daran stellt die Seite ihre Uhr, und daraus rechnet sie die Restzeit. */
+function schicken(h: Hoerer, z: Zustand) {
+	const s = schluessel(z);
+	if (hoerer.get(h) === s) return;
+	hoerer.set(h, s);
+	h({ ...z, jetzt: Date.now() });
+}
 
 async function fragen() {
 	if (laeuft) return;
 	laeuft = true;
 	try {
-		const z = await zustand_lesen();
-		letzter = z;
-		const s = schluessel(z);
-		if (s !== letzter_schluessel) {
-			letzter_schluessel = s;
-			for (const h of hoerer) h(z);
-		}
+		letzter = await zustand_lesen();
+		for (const h of [...hoerer.keys()]) schicken(h, letzter);
 	} catch (e) {
 		console.error('[live] Zustand nicht lesbar:', (e as Error).message);
 	} finally {
@@ -35,8 +41,8 @@ async function fragen() {
 }
 
 export function anmelden(h: Hoerer): () => void {
-	hoerer.add(h);
-	if (letzter) h(letzter);
+	hoerer.set(h, '');
+	if (letzter && Date.now() - letzter.jetzt < FRISCH_MS) schicken(h, letzter);
 	void fragen();
 	takt ??= setInterval(() => void fragen(), 3000);
 	return () => {
@@ -50,5 +56,17 @@ export function anmelden(h: Hoerer): () => void {
 
 /** Nach dem Senden: gleich und noch zweimal nachsehen. */
 export function anstossen() {
-	for (const ms of [300, 1500, 3500]) setTimeout(() => void fragen(), ms);
+	if (hoerer.size) for (const ms of [300, 1500, 3500]) setTimeout(() => void fragen(), ms);
+}
+
+/* ---- Offene Leitungen ------------------------------------------------ */
+
+const offen = new Set<() => void>();
+export function leitung_offen(schliessen: () => void): () => void {
+	offen.add(schliessen);
+	return () => void offen.delete(schliessen);
+}
+/** Beim Beenden: Sonst wartet der Server auf jede offene App, bis Docker ihn abschießt. */
+export function alle_schliessen() {
+	for (const zu of [...offen]) zu();
 }

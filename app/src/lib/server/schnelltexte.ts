@@ -16,7 +16,11 @@ type Ablage = { fassung: 3; profile: Record<string, { name: string; schnelltexte
 
 export const HOECHSTENS = 24;
 
-const schnelltexte = fach<Ablage>('schnelltexte.json', () => ({ fassung: 3, profile: {} }));
+const schnelltexte = fach<Ablage>('schnelltexte.json', () => ({ fassung: 3, profile: {} }), (roh) => {
+	const a = roh as Ablage | null;
+	if (!a || typeof a.profile !== 'object' || a.profile === null) throw new Error('kein Feld „profile“');
+	return a;
+});
 let uebernommen = false;
 
 const AUSRICHTUNG: Record<string, Ausrichtung> = { left: 'links', center: 'mitte', right: 'rechts' };
@@ -24,8 +28,8 @@ const AUSRICHTUNG: Record<string, Ausrichtung> = { left: 'links', center: 'mitte
 /** Die alte Ablage einmal übernehmen, falls es noch keine neue gibt. */
 async function alte_uebernehmen() {
 	if (uebernommen) return;
-	uebernommen = true;
 	const jetzt = await schnelltexte.lesen();
+	uebernommen = true;
 	if (Object.keys(jetzt.profile).length) return;
 	let alt: { profiles?: Record<string, { name?: string; presets?: unknown[] }> };
 	try {
@@ -79,7 +83,9 @@ export async function anlegen(sub: string, name: string, s: Omit<Schnelltext, 'i
 		if (p.schnelltexte.length >= HOECHSTENS) throw new SchnelltextFehler(`Mehr als ${HOECHSTENS} Schnelltexte gehen nicht. Erst einen löschen.`);
 		const schluessel = s.zeilen.join('\n');
 		if (p.schnelltexte.some((x) => x.zeilen.join('\n') === schluessel)) throw new SchnelltextFehler('Diesen Schnelltext gibt es schon.');
-		const neu: Schnelltext = { id: s.id ?? randomUUID(), bezeichnung: s.bezeichnung, zeilen: s.zeilen, entwurf: s.entwurf };
+		// Eine Kennung gibt es nur einmal, sonst bricht die Liste im Browser ab.
+		const id = s.id && !p.schnelltexte.some((x) => x.id === s.id) ? s.id : randomUUID();
+		const neu: Schnelltext = { id, bezeichnung: s.bezeichnung, zeilen: s.zeilen, entwurf: s.entwurf };
 		if (stelle !== undefined && stelle >= 0 && stelle <= p.schnelltexte.length) p.schnelltexte.splice(stelle, 0, neu);
 		else p.schnelltexte.push(neu);
 		return p.schnelltexte;
@@ -98,14 +104,13 @@ export async function loeschen(sub: string, id: string) {
 	});
 }
 
-/** Neue Reihenfolge (Ziehen im Bearbeiten-Modus). Unbekannte Kennungen fallen weg, fehlende hängen hinten an. */
+/** Neue Reihenfolge. Unbekannte und doppelte Kennungen fallen weg, fehlende hängen hinten an. */
 export async function ordnen(sub: string, ids: string[]) {
 	return schnelltexte.aendern((a) => {
 		const p = a.profile[sub];
 		if (!p) return [];
 		const nach_id = new Map(p.schnelltexte.map((s) => [s.id, s]));
-		const neu = ids.map((i) => nach_id.get(i)).filter((s): s is Schnelltext => !!s);
-		for (const s of p.schnelltexte) if (!ids.includes(s.id)) neu.push(s);
+		const neu = [...new Set([...ids, ...nach_id.keys()])].map((i) => nach_id.get(i)).filter((s): s is Schnelltext => !!s);
 		p.schnelltexte = neu;
 		return neu;
 	});

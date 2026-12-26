@@ -63,6 +63,8 @@
 			document.documentElement.classList.add('blatt-offen');
 			if (war_zu) {
 				zug = 0;
+				// Ging es zu, während ein Finger daran zog, hob der sich woanders ab.
+				finger = start_y = null;
 				inhalt?.scrollTo(0, 0);
 			}
 		} else if (dialog.open) void schliessen(dialog, blatt);
@@ -106,20 +108,24 @@
 	/* --- Nach unten ziehen zum Schliessen --------------------------------- */
 	let zug = $state(0);
 	let start_y = $state<number | null>(null);
+	/** Der Finger, der zieht. Ein zweiter ändert daran nichts. */
+	let finger: number | null = null;
 
 	function zug_beginnt(e: PointerEvent) {
-		if ((e.target as HTMLElement).closest('button, a, input, select, textarea')) return;
+		if (finger !== null || (e.target as HTMLElement).closest('button, a, input, select, textarea')) return;
+		finger = e.pointerId;
 		start_y = e.clientY;
 		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 	}
 	function zug_bewegt(e: PointerEvent) {
-		if (start_y == null) return;
+		if (start_y == null || e.pointerId !== finger) return;
 		zug = Math.max(0, e.clientY - start_y);
 	}
-	function zug_endet() {
-		if (start_y == null) return;
-		start_y = null;
-		if (zug <= 110) {
+	function zug_endet(e: PointerEvent) {
+		if (start_y == null || e.pointerId !== finger) return;
+		finger = start_y = null;
+		// Abgebrochen (Anruf, Zurück-Geste) heißt nicht losgelassen.
+		if (zug <= 110 || e.type === 'pointercancel') {
 			zug = 0;
 			return;
 		}
@@ -301,8 +307,9 @@
 		background: var(--linie-stark);
 	}
 
+	/* Wächst mit der Schriftgröße am iPhone nur ein Stück, wie die Leisten von iOS. Sonst schöbe „Abbrechen“ „Senden“ aus dem Bild. */
 	h2 {
-		font-size: var(--kopfzeile);
+		font-size: min(var(--kopfzeile), 18px);
 		font-weight: 600;
 		text-align: center;
 		white-space: nowrap;
@@ -398,7 +405,7 @@
 		border: none;
 		border-radius: var(--radius-rund);
 		color: var(--text);
-		font-size: var(--koerper);
+		font-size: min(var(--koerper), 18px);
 		font-weight: 500;
 		cursor: pointer;
 		-webkit-tap-highlight-color: transparent;

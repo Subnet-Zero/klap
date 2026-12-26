@@ -28,7 +28,10 @@ export type Eintrag = {
 };
 
 const HOECHSTENS = 500;
-const verlauf = fach<Eintrag[]>('verlauf.json', () => [], (roh) => (Array.isArray(roh) ? (roh as Eintrag[]) : []));
+const verlauf = fach<Eintrag[]>('verlauf.json', () => [], (roh) => {
+	if (!Array.isArray(roh)) throw new Error('keine Liste');
+	return roh as Eintrag[];
+});
 
 export async function eintragen(e: Omit<Eintrag, 'id' | 'um'>): Promise<Eintrag> {
 	return verlauf.aendern((alle) => {
@@ -56,8 +59,4 @@ export async function laufenden_beenden() {
 
 export async function lesen(): Promise<Eintrag[]> {
 	return verlauf.lesen();
-}
-
-export async function holen(id: string) {
-	return (await verlauf.lesen()).find((e) => e.id === id) ?? null;
 }

@@ -261,7 +261,7 @@
 	}
 
 	h1 {
-		font-size: var(--gross-titel);
+		font-size: min(var(--gross-titel), 12vw);
 		font-weight: 700;
 		letter-spacing: 0.01em;
 		line-height: 1.2;
