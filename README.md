@@ -4,10 +4,10 @@
 
 <h1 align="center">Klap</h1>
 
-*Klap* ist Dänisch und heißt Klappe. Davon hat unsere Flipdot-Tafel 1840 Stück, und mit der App bringt man vom Handy aus etwas darauf: Text, ein Symbol oder eine Zeichnung.
-Nach 5 Minuten bis einer Stunde zeigt die Tafel wieder ihr normales Programm.
+*Klap* ist Dänisch und heißt Klappe. Davon hat unser Flipdot 1840 Stück, und mit Klap bringt man vom Handy aus etwas darauf: Text, ein Symbol oder eine Zeichnung.
+Bei uns läuft Klap seit November 2026 und tut soweit.
 
-Bei uns läuft sie seit Dezember 2026. Ein fertiges Produkt ist sie nicht, und die Oberfläche gibt es nur auf Deutsch.
+Eigentlich möchte Klap gerne zu <a href="https://github.com/bryggers">seiner Familie</a> gehören, aber es scheitert wohl auch langfristig an einer Inspiration einer validen Umsetzung.
 
 <table align="center">
   <tr>
