@@ -24,6 +24,13 @@
 		klap.fehler = null;
 	}
 
+	/** Das Kreuz in einer Zeile: Wer darin schrieb, schreibt danach weiter. Sonst nähme ihm der Klick den Fokus. */
+	function leeren(e: MouseEvent & { currentTarget: HTMLElement }, zeile: 'zeile1' | 'zeile2') {
+		entwurf[zeile] = '';
+		geaendert();
+		if (matchMedia('(pointer: fine)').matches) e.currentTarget.parentElement?.querySelector('input')?.focus();
+	}
+
 	const AUSRICHTUNGEN: { wert: Ausrichtung; text: string }[] = [
 		{ wert: 'links', text: 'Links' },
 		{ wert: 'mitte', text: 'Mitte' },
@@ -110,7 +117,8 @@
 		if (flaeche && flaechen_breite) untrack(hinrollen);
 	});
 
-	type Strich = { id: number; stift: boolean; wert: 0 | 1; x: number; y: number; seit: number; vorher: Uint8Array; veraendert: boolean };
+	/** `draussen`: Er ist über den Rand und zeichnet erst wieder, wenn er zurückkommt. */
+	type Strich = { id: number; stift: boolean; wert: 0 | 1; x: number; y: number; seit: number; vorher: Uint8Array; veraendert: boolean; draussen?: boolean };
 	let strich: Strich | null = null;
 	/** Finger auf der Fläche mit ihrer letzten Stelle. */
 	const finger = new Map<number, number>();
@@ -125,7 +133,8 @@
 		const p = r.width / W;
 		return {
 			x: Math.min(W - 1, Math.max(0, Math.floor((e.clientX - r.left) / p))),
-			y: Math.min(H - 1, Math.max(0, Math.floor((e.clientY - r.top) / p)))
+			y: Math.min(H - 1, Math.max(0, Math.floor((e.clientY - r.top) / p))),
+			draussen: e.clientX < r.left || e.clientX >= r.right || e.clientY < r.top || e.clientY >= r.bottom
 		};
 	}
 
@@ -144,7 +153,8 @@
 	}
 
 	function zug_beginnt(e: PointerEvent) {
-		if (e.button !== 0) return;
+		// ⌃-Klick ist am Mac die rechte Taste.
+		if (e.button !== 0 || (e.ctrlKey && e.pointerType === 'mouse')) return;
 		e.preventDefault();
 		const stift = e.pointerType === 'pen';
 		// Der Stift zeichnet, der Handballen daneben nicht.
@@ -181,8 +191,15 @@
 			if (schiebt && !strich && davor !== undefined) rollen((lage = Math.min(weg, Math.max(0, lage - (e.clientX - davor) / finger.size))));
 			return;
 		}
-		const { x, y } = zelle(e);
-		if (x === strich.x && y === strich.y) return;
+		// Woanders losgelassen, das sagt der Fläche niemand.
+		if (e.pointerType === 'mouse' && !e.buttons) return zug_endet(e);
+		const { x, y, draussen } = zelle(e);
+		const kam = strich.draussen;
+		strich.draussen = draussen;
+		if (draussen && kam) return;
+		// Bis an den Rand und danach vom Rand aus weiter, aber nicht an ihm entlang.
+		if (kam) [strich.x, strich.y] = [x, y];
+		else if (x === strich.x && y === strich.y) return;
 		const neu = entwurf.zeichnung.slice();
 		linie(neu, strich.x, strich.y, x, y, strich.wert);
 		strich.x = x;
@@ -250,7 +267,7 @@
 						}}
 					/>
 					{#if entwurf.zeile1}
-						<button type="button" class="leeren" aria-label="Zeile 1 löschen" onclick={() => ((entwurf.zeile1 = ''), geaendert())}>
+						<button type="button" class="leeren" aria-label="Zeile 1 löschen" onmousedown={(e) => e.preventDefault()} onclick={(e) => leeren(e, 'zeile1')}>
 							<Symbol name="leeren" groesse="1.1em" />
 						</button>
 					{/if}
@@ -271,7 +288,7 @@
 						onkeydown={(e) => e.key === 'Enter' && !e.metaKey && e.currentTarget.blur()}
 					/>
 					{#if entwurf.zeile2}
-						<button type="button" class="leeren" aria-label="Zeile 2 löschen" onclick={() => ((entwurf.zeile2 = ''), geaendert())}>
+						<button type="button" class="leeren" aria-label="Zeile 2 löschen" onmousedown={(e) => e.preventDefault()} onclick={(e) => leeren(e, 'zeile2')}>
 							<Symbol name="leeren" groesse="1.1em" />
 						</button>
 					{/if}

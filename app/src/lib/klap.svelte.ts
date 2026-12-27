@@ -32,7 +32,8 @@ import {
 export type Zustand = {
 	zeilen: string[] | null;
 	ha_ok: boolean;
-	nachricht: { bezeichnung: string | null; von: string | null; laeuft_ab: number; wichtig: boolean } | null;
+	/** `nr`: woran der Server sie wiedererkennt. */
+	nachricht: { bezeichnung: string | null; von: string | null; laeuft_ab: number; wichtig: boolean; nr: number | null } | null;
 	beschreibung: string | null;
 	ruhe: { aktiv: boolean; bis: string | null } | null;
 	jetzt: number;
@@ -152,8 +153,9 @@ export function entwurf_laden(e: Entwurf | null | undefined, zeilen: string[] | 
 		entwurf.symbol = e.symbol;
 	} else {
 		entwurf.art = 'zeichnung';
+		// Was schon gezeichnet war, holt „Widerrufen“ zurück.
+		entwurf.rueckschritte = hat_punkte(entwurf.zeichnung) ? [...entwurf.rueckschritte.slice(-39), entwurf.zeichnung] : [];
 		entwurf.zeichnung = aus_zeilen(zeilen);
-		entwurf.rueckschritte = [];
 	}
 	entwurf.veraendert = true;
 	entwurf.geladen++;
@@ -250,7 +252,7 @@ async function api<T = Record<string, unknown>>(methode: string, pfad: string, k
 	const ende = setTimeout(() => halt.abort(), FRIST_MS);
 	const nachsehen = setInterval(() => void antwortet().then((da) => da || halt.abort()), NACHSEHEN_MS);
 	let r: Response;
-	let daten: { ok?: boolean; fehler?: string; message?: string };
+	let daten: { ok?: boolean; fehler?: string; message?: string; ergebnis?: string };
 	try {
 		r = await fetch(pfad, {
 			method: methode,
@@ -275,7 +277,7 @@ async function api<T = Record<string, unknown>>(methode: string, pfad: string, k
 	}
 	// Vom Proxy davor, wenn Klap gerade neu startet.
 	if (!daten.fehler && !daten.message && r.status >= 502 && r.status <= 504) throw new Error(KEINE_VERBINDUNG);
-	if (!r.ok || daten.ok === false) throw new Error(daten.fehler ?? daten.message ?? 'Das hat nicht geklappt. Bitte noch einmal versuchen.');
+	if (!r.ok || daten.ok === false) throw Object.assign(new Error(daten.fehler ?? daten.message ?? 'Das hat nicht geklappt. Bitte noch einmal versuchen.'), { abgeloest: daten.ergebnis === 'abgeloest' });
 	return daten as T;
 }
 
@@ -376,11 +378,26 @@ export const dauer_text = (s: number) => DAUERN.find((d) => d.sekunden === s)?.t
 /* ------------------------------------------------------------------ */
 
 let vorige: Promise<unknown> = Promise.resolve();
+/** Die Tafel zeigt inzwischen etwas anderes: Noch einmal versuchen hilft nicht. */
+let abgeloest = false;
+
+/** Einen Fehler sagt das offene Blatt, sonst der Hinweis unten: Oben auf der Seite sähe ihn nicht, wer gerade weiter unten auf einen Schnelltext tippt. */
+async function versuchen<T>(lauf: Promise<T>): Promise<T | null> {
+	klap.fehler = null;
+	abgeloest = false;
+	try {
+		return await lauf;
+	} catch (e) {
+		klap.fehler = (e as Error).message;
+		abgeloest = !!(e as { abgeloest?: boolean }).abgeloest;
+		// Quer ist am iPad mini kein Platz für das Blatt, auch wenn es hochkant noch offen war.
+		if (!page.state.schreiben || !als_blatt()) hinweis_zeigen({ text: klap.fehler }, 8000);
+		return null;
+	}
+}
 
 /**
- * Aktion mit Sperre: nur eine auf einmal. Einen Fehler sagt das offene Blatt,
- * sonst der Hinweis unten: Oben auf der Seite sähe ihn nicht, wer gerade
- * weiter unten auf einen Schnelltext tippt. `warten`: „Rückgängig“ fällt nicht
+ * Etwas an der Tafel: nur eins auf einmal. `warten`: „Rückgängig“ fällt nicht
  * aus, nur weil noch etwas läuft.
  */
 async function tun<T>(f: () => Promise<T>, warten = false): Promise<T | null> {
@@ -389,19 +406,13 @@ async function tun<T>(f: () => Promise<T>, warten = false): Promise<T | null> {
 		await vorige;
 	}
 	klap.beschaeftigt = true;
-	klap.fehler = null;
 	const lauf = f();
 	vorige = lauf.then(
 		() => undefined,
 		() => undefined
 	);
 	try {
-		return await lauf;
-	} catch (e) {
-		klap.fehler = (e as Error).message;
-		// Quer ist am iPad mini kein Platz für das Blatt, auch wenn es hochkant noch offen war.
-		if (!page.state.schreiben || !als_blatt()) hinweis_zeigen({ text: klap.fehler }, 8000);
-		return null;
+		return await versuchen(lauf);
 	} finally {
 		klap.beschaeftigt = false;
 	}
@@ -413,7 +424,7 @@ function mit_rueckweg(text: string, zurueck: () => Promise<unknown>, ms?: number
 		{
 			text,
 			rueckgaengig: async () => {
-				if (!(await tun(zurueck, true))) mit_rueckweg(klap.fehler ?? text, zurueck, 10_000);
+				if (!(await tun(zurueck, true)) && !abgeloest) mit_rueckweg(klap.fehler ?? text, zurueck, 10_000);
 			}
 		},
 		ms
@@ -425,6 +436,8 @@ export async function entwurf_senden(): Promise<boolean> {
 	const a = aktuell();
 	if (a.leer) return false;
 	const sekunden = klap.dauer;
+	const abdruck = () => JSON.stringify([entwurf.art, text_entwurf(), zu_zeilen(entwurf.zeichnung)]);
+	const gesendet = abdruck();
 	const ok = await tun(() =>
 		api('POST', '/api/zeigen', {
 			art: entwurf.art,
@@ -435,7 +448,8 @@ export async function entwurf_senden(): Promise<boolean> {
 		})
 	);
 	if (!ok) return false;
-	entwurf_vergessen();
+	// Bis die Tafel umgeklappt ist, schreibt vielleicht schon jemand am Nächsten.
+	if (abdruck() === gesendet) entwurf_vergessen();
 	hinweis_zeigen({ text: `Auf der Tafel, ${dauer_text(sekunden)}` });
 	return true;
 }
@@ -455,23 +469,30 @@ export async function datum_zeigen(sekunden = klap.dauer) {
 type Vorher = { art: 'beenden' } | { art: 'zeigen'; als: string; zeilen: string[]; sekunden: number; bezeichnung: string; entwurf: Entwurf | null };
 
 export async function tafel_leeren() {
-	const r = await tun(() => api<{ vorher: Vorher }>('POST', '/api/leeren', { sekunden: klap.dauer }));
+	const r = await tun(() => api<{ vorher: Vorher; nr: number | null }>('POST', '/api/leeren', { sekunden: klap.dauer }));
 	if (!r) return;
-	const v = r.vorher;
+	// Hat inzwischen jemand anderes etwas gezeigt, bleibt es: Das hier nimmt nur das Leeren zurück.
+	const { vorher: v, nr } = r;
 	mit_rueckweg('Tafel geleert', () =>
 		v.art === 'zeigen'
-			? api('POST', '/api/zeigen', { art: v.als, zeilen: v.zeilen, sekunden: v.sekunden, bezeichnung: v.bezeichnung, entwurf: v.entwurf })
-			: api('POST', '/api/beenden')
+			? api('POST', '/api/zeigen', { art: v.als, zeilen: v.zeilen, sekunden: v.sekunden, bezeichnung: v.bezeichnung, entwurf: v.entwurf, nr })
+			: api('POST', '/api/beenden', { nr })
 	);
 }
 
 export async function nachricht_beenden() {
-	const ok = await tun(() => api('POST', '/api/beenden'));
+	const nr = zustand()?.nachricht?.nr;
+	const ok = await tun(() => api('POST', '/api/beenden', { nr }));
 	if (ok) hinweis_zeigen({ text: 'Beendet. Die Tafel zeigt wieder ihr Programm.' });
 }
 
+/* Die Schnelltexte gehen die Tafel nichts an: Sie warten nicht, bis die umgeklappt ist. */
+let sichert = false;
 export async function schnelltext_sichern(zeilen: string[], bez: string, e: Entwurf | null) {
-	const r = await tun(() => api<{ schnelltexte: Schnelltext[] }>('POST', '/api/schnelltexte', { zeilen, bezeichnung: bez, entwurf: e }));
+	if (sichert) return false;
+	sichert = true;
+	const r = await versuchen(api<{ schnelltexte: Schnelltext[] }>('POST', '/api/schnelltexte', { zeilen, bezeichnung: bez, entwurf: e }));
+	sichert = false;
 	if (!r) return false;
 	schnelltexte_setzen(r.schnelltexte);
 	hinweis_zeigen({ text: `„${bez}“ bei den Schnelltexten` });
@@ -485,7 +506,7 @@ export function entwurf_sichern() {
 }
 
 export async function schnelltext_loeschen(s: Schnelltext) {
-	const r = await tun(() => api<{ schnelltexte: Schnelltext[]; weg: Schnelltext | null; stelle: number }>('DELETE', `/api/schnelltexte/${s.id}`));
+	const r = await versuchen(api<{ schnelltexte: Schnelltext[]; weg: Schnelltext | null; stelle: number }>('DELETE', `/api/schnelltexte/${s.id}`));
 	if (!r) return;
 	schnelltexte_setzen(r.schnelltexte);
 	const { weg, stelle } = r;

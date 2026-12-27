@@ -30,7 +30,7 @@ const LESEN_MS = 5000;
 const SCHREIBEN_MS = 30_000;
 const INHALT = HA_INHALT_SENSOR;
 
-export type Ergebnis = 'gezeigt' | 'ruhezeit' | 'vorrang' | 'aus' | 'tafel_weg' | 'nicht_geschrieben' | 'ha_weg';
+export type Ergebnis = 'gezeigt' | 'ruhezeit' | 'vorrang' | 'aus' | 'tafel_weg' | 'nicht_geschrieben' | 'ha_weg' | 'abgeloest';
 
 export class TafelFehler extends Error {
 	constructor(
@@ -157,8 +157,8 @@ async function inhalt_lesen(): Promise<Inhalt> {
 export type Zustand = {
 	zeilen: string[] | null;
 	ha_ok: boolean;
-	/** Läuft eine geschickte Nachricht mit Ablaufzeit? `wichtig`: Klap kann sie nicht ablösen. */
-	nachricht: { bezeichnung: string | null; von: string | null; laeuft_ab: number; wichtig: boolean } | null;
+	/** Läuft eine geschickte Nachricht mit Ablaufzeit? `wichtig`: Klap kann sie nicht ablösen. `nr`: wann HA sie schrieb, daran erkennt man sie wieder. */
+	nachricht: { bezeichnung: string | null; von: string | null; laeuft_ab: number; wichtig: boolean; nr: number | null } | null;
 	beschreibung: string | null;
 	ruhe: { aktiv: boolean; bis: string | null } | null;
 	jetzt: number;
@@ -179,7 +179,7 @@ export async function zustand_lesen(): Promise<Zustand> {
 	return {
 		zeilen,
 		ha_ok: inhalt !== null,
-		nachricht: inhalt && laeuft(inhalt) ? { bezeichnung: u?.bezeichnung ?? null, von: u?.von ?? null, laeuft_ab: inhalt.laeuft_ab!, wichtig: wichtig(inhalt.rang) } : null,
+		nachricht: inhalt && laeuft(inhalt) ? { bezeichnung: u?.bezeichnung ?? null, von: u?.von ?? null, laeuft_ab: inhalt.laeuft_ab!, wichtig: wichtig(inhalt.rang), nr: inhalt.geschrieben } : null,
 		beschreibung: inhalt?.beschreibung ?? null,
 		ruhe: inhalt ? { aktiv: inhalt.ruhe_aktiv, bis: inhalt.ruhe_bis } : null,
 		jetzt: Date.now()
@@ -243,6 +243,14 @@ async function nachsehen(vorher: Inhalt, sekunden: number, fehlt: TafelFehler): 
 	}
 }
 
+/** „Beenden“ und „Rückgängig“ meinen, was dastand. Hat inzwischen jemand anderes etwas geschickt, bleibt es stehen. */
+export async function laeuft_noch(nr: number): Promise<void> {
+	const i = await inhalt_lesen();
+	// Ist sie gerade weg, sagt das gleich der Aufruf selbst.
+	if (!i.da) return;
+	if (!laeuft(i) || i.geschrieben !== nr) throw new TafelFehler(409, 'abgeloest', 'Die Tafel zeigt inzwischen etwas anderes.');
+}
+
 /** Einer nach dem anderen: Zwei zugleich hielten sonst den Zähler des anderen für ihren. */
 let kette: Promise<unknown> = Promise.resolve();
 function nacheinander<T>(tun: () => Promise<T>): Promise<T> {
@@ -297,11 +305,18 @@ export function datum_zeigen<T>(sekunden: number, was: Was, danach: () => Promis
 }
 
 /** Laufende Nachricht beenden: ein leeres Bild für eine Sekunde, danach übernimmt die Integration. */
-export function beenden<T>(von: string | null, danach: () => Promise<T>) {
-	return aufrufen('draw', { framebuffer: leere_zeilen().join('\n') + '\n', duration: 1 }, 1, { art: 'leer', bezeichnung: 'Leer', von, entwurf: null }, () => {
-		zuletzt = null;
-		return danach();
-	});
+export function beenden<T>(von: string | null, danach: () => Promise<T>, davor?: () => Promise<unknown>) {
+	return aufrufen(
+		'draw',
+		{ framebuffer: leere_zeilen().join('\n') + '\n', duration: 1 },
+		1,
+		{ art: 'leer', bezeichnung: 'Leer', von, entwurf: null },
+		() => {
+			zuletzt = null;
+			return danach();
+		},
+		davor
+	);
 }
 
 /**

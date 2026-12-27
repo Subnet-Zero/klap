@@ -27,6 +27,13 @@ export function sekunden_pruefen(wert: unknown): number {
 	return s;
 }
 
+/** Welche Nachricht jemand vor sich hatte, als er „Beenden“ oder „Rückgängig“ drückte. Fehlt sie, gilt es, was auch immer läuft. */
+const nr_pruefen = (wert: unknown): number | undefined => (Number.isFinite(wert) ? (wert as number) : undefined);
+const nur_wenn = (nr: unknown) => {
+	const n = nr_pruefen(nr);
+	return n === undefined ? undefined : () => tafel.laeuft_noch(n);
+};
+
 export function bezeichnung_pruefen(wert: unknown, sonst: string) {
 	if (typeof wert !== 'string') return sonst;
 	return wert.replace(/\s+/g, ' ').trim().slice(0, 80) || sonst;
@@ -72,18 +79,18 @@ async function ausfuehren(b: Benutzer, was: Pick<Eintrag, 'art' | 'bezeichnung' 
 		return { ok: true, eintrag: e?.id ?? null, status: 200 };
 	} catch (f) {
 		if (!(f instanceof TafelFehler)) throw f;
-		zaehlen(was.art, f.ergebnis);
-		// Was nie bei HA ankam (HA weg), gehört nicht in den Verlauf der Tafel.
-		if (f.ergebnis !== 'ha_weg') await eintragen(f.ergebnis);
+		if (f.ergebnis !== 'abgeloest') zaehlen(was.art, f.ergebnis);
+		// Was nie bei HA ankam (HA weg, oder die Tafel zeigte schon etwas anderes), gehört nicht in den Verlauf der Tafel.
+		if (f.ergebnis !== 'ha_weg' && f.ergebnis !== 'abgeloest') await eintragen(f.ergebnis);
 		return { ok: false, fehler: f.message, ergebnis: f.ergebnis, status: f.status };
 	} finally {
 		anstossen();
 	}
 }
 
-export function zeigen(b: Benutzer, art: 'text' | 'zeichnung' | 'schnelltext', zeilen: string[], sekunden: number, bezeichnung: string, entwurf: Entwurf | null) {
+export function zeigen(b: Benutzer, art: 'text' | 'zeichnung' | 'schnelltext', zeilen: string[], sekunden: number, bezeichnung: string, entwurf: Entwurf | null, nr?: unknown) {
 	if (!hat_punkte(aus_zeilen(zeilen))) error(400, 'Noch nichts zu zeigen. Erst Text eingeben oder zeichnen.');
-	return ausfuehren(b, { art, bezeichnung, zeilen, sekunden, entwurf }, (danach) => tafel.bild_zeigen(zeilen, sekunden, { art, bezeichnung, von: b.anzeigename, entwurf }, danach));
+	return ausfuehren(b, { art, bezeichnung, zeilen, sekunden, entwurf }, (danach) => tafel.bild_zeigen(zeilen, sekunden, { art, bezeichnung, von: b.anzeigename, entwurf }, danach, nur_wenn(nr)));
 }
 
 export async function datum(b: Benutzer, sekunden: number) {
@@ -113,12 +120,14 @@ export async function datum(b: Benutzer, sekunden: number) {
  */
 export async function leeren(b: Benutzer, sekunden: number) {
 	const lief: { nachricht: Awaited<ReturnType<typeof tafel.laufende_nachricht>> } = { nachricht: null };
+	let nr: number | null = null;
 	const r = await ausfuehren(b, { art: 'leer', bezeichnung: 'Leer', zeilen: leere_zeilen(), sekunden, entwurf: null }, (danach) =>
 		tafel.bild_zeigen(
 			leere_zeilen(),
 			sekunden,
 			{ art: 'leer', bezeichnung: 'Leer', von: b.anzeigename, entwurf: null },
 			async () => {
+				nr = tafel.zuletzt_gesendet()?.geschrieben ?? null;
 				// Erst jetzt: Scheitert das Leeren, läuft die Nachricht ja weiter.
 				await vermerken(verlauf.laufenden_beenden);
 				return danach();
@@ -130,6 +139,7 @@ export async function leeren(b: Benutzer, sekunden: number) {
 	const rest = vorher ? Math.round((vorher.laeuft_ab - Date.now()) / 1000) : 0;
 	return {
 		...r,
+		nr,
 		vorher:
 			vorher && rest >= 60
 				? { art: 'zeigen' as const, als: vorher.art === 'text' || vorher.art === 'schnelltext' ? vorher.art : ('zeichnung' as const), zeilen: vorher.zeilen, sekunden: Math.min(3600, rest), bezeichnung: vorher.bezeichnung, entwurf: vorher.entwurf }
@@ -137,9 +147,9 @@ export async function leeren(b: Benutzer, sekunden: number) {
 	};
 }
 
-export async function beenden(b: Benutzer) {
+export async function beenden(b: Benutzer, nr?: unknown) {
 	try {
-		await tafel.beenden(b.anzeigename, () => vermerken(verlauf.laufenden_beenden));
+		await tafel.beenden(b.anzeigename, () => vermerken(verlauf.laufenden_beenden), nur_wenn(nr));
 		zaehlen('beenden', 'gezeigt');
 		return { ok: true as const, status: 200 };
 	} catch (f) {

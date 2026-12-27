@@ -12,7 +12,8 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		zeilen_pruefen(k.zeilen),
 		sekunden_pruefen(k.sekunden),
 		bezeichnung_pruefen(k.bezeichnung, 'Zeichnung'),
-		entwurf_pruefen(k.entwurf)
+		entwurf_pruefen(k.entwurf),
+		k.nr
 	);
 	return json(r, { status: r.status });
 };

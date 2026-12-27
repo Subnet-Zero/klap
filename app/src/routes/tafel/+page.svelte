@@ -41,6 +41,14 @@
 	} from '#lib/klap.svelte';
 
 	let breit = $state(false);
+	/** So hoch klebt die Tafel oben. Was die Tastatur mit Tab ins Bild holt, soll nicht darunter liegen (app.css › html). */
+	let kopf_hoehe = $state(0);
+	$effect(() => {
+		if (!breit) return;
+		const stil = document.documentElement.style;
+		stil.setProperty('--tafel-klebt', `${kopf_hoehe}px`);
+		return () => stil.removeProperty('--tafel-klebt');
+	});
 	onMount(() => {
 		const m = matchMedia('(max-width: 767.98px), (max-height: 499.98px)');
 		const pruefen = () => (breit = !m.matches);
@@ -195,7 +203,7 @@
 		<p class="band ruhe"><Symbol name="ruhe" gefuellt groesse="1.2em" /><span>Ruhezeit bis {z.ruhe.bis}. Die Tafel schreibt jetzt nicht.</span></p>
 	{/if}
 
-	<section class="tafelkopf" class:breit aria-label="Die Tafel">
+	<section class="tafelkopf" class:breit aria-label="Die Tafel" bind:offsetHeight={kopf_hoehe}>
 		<Tafelbild zeilen={vorschau ? null : (z?.zeilen ?? null)} raster={vorschau ? a.raster : null} {beschriftung} gedimmt={!vorschau && ((!!z && !z.zeilen) || !klap.verbunden)} />
 		<!-- Eigens für VoiceOver und ohne die Restzeit: Sonst läse es sie jede Minute vor. -->
 		<p class="nur-vorlesen" role="status">{status.ansage ?? status.text}</p>
@@ -204,7 +212,10 @@
 				{#if vorschau}<strong>Vorschau</strong>{' · '}{/if}{status.text}
 			</p>
 			{#if status.beenden}
-				<button type="button" class="link" disabled={!!gesperrt} onclick={() => void nachricht_beenden()}>Beenden</button>
+				<!-- Kommt eine andere Nachricht, während man drückt, ist es ein neuer Knopf, und das Loslassen gilt nicht mehr. -->
+				{#key z?.nachricht?.nr}
+					<button type="button" class="link" disabled={!!gesperrt} onclick={() => void nachricht_beenden()}>Beenden</button>
+				{/key}
 			{/if}
 		</div>
 	</section>

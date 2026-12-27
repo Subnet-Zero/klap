@@ -165,6 +165,25 @@ describe('leeren und zurück', () => {
 		await w.automation('Müll raus', 300);
 		expect((await leeren(anna, 900)).vorher).toMatchObject({ art: 'zeigen', bezeichnung: 'Müll raus', zeilen: zeilen('Müll raus') });
 	});
+	test('hat inzwischen jemand anderes etwas gezeigt, nimmt „Rückgängig“ das nicht weg', async () => {
+		await schicken('Alt');
+		const r = await leeren(anna, 900);
+		await schicken('Von Ben', 900, ben);
+		const vorher = (await verlauf.lesen()).length;
+		const z = await zeigen(anna, 'text', zeilen('Alt'), 600, 'Alt', null, r.nr);
+		expect([kurz(z), z.status, (z as { fehler: string }).fehler]).toEqual(['abgeloest', 409, 'Die Tafel zeigt inzwischen etwas anderes.']);
+		expect([w.zeigt('Von Ben'), (await verlauf.lesen()).length]).toEqual([true, vorher]);
+		// Lief davor nichts, hieße „Rückgängig“ sonst: Bens Nachricht beenden.
+		expect(kurz(await beenden(anna, r.nr))).toBe('abgeloest');
+		expect([w.zeigt('Von Ben'), (await verlauf.lesen())[0].beendet_um]).toEqual([true, undefined]);
+	});
+	test('steht noch die leere Tafel da, kommt zurück, was vorher lief', async () => {
+		await schicken('Alt');
+		const r = await leeren(anna, 900);
+		expect(r.nr).toEqual(expect.any(Number));
+		expect(kurz(await zeigen(anna, 'text', zeilen('Alt'), 600, 'Alt', null, r.nr))).toBe('ok');
+		expect(w.zeigt('Alt')).toBe(true);
+	});
 	test('lief nichts mehr, holt es das Programm und kein altes Bild', async () => {
 		await schicken('Längst vorbei');
 		w.programm();
@@ -178,6 +197,16 @@ test('beenden schreibt eine Sekunde lang nichts und vermerkt es', async () => {
 	expect(w.tafel.bild).not.toMatch(/X/);
 	expect((await verlauf.lesen())[0]).toMatchObject({ bezeichnung: 'Gleich weg' });
 	expect((await verlauf.lesen())[0].beendet_um).toBeTruthy();
+});
+
+test('„Beenden“ meint die Nachricht, die dastand, nicht die nächste', async () => {
+	await schicken('Meine');
+	const { nr } = (await zustand_lesen()).nachricht!;
+	await schicken('Von Ben', 900, ben);
+	expect(kurz(await beenden(anna, nr))).toBe('abgeloest');
+	expect(w.zeigt('Von Ben')).toBe(true);
+	expect(kurz(await beenden(anna, (await zustand_lesen()).nachricht!.nr))).toBe('ok');
+	expect(w.zeigt('Von Ben')).toBe(false);
 });
 
 test('das Datum: wie in der Integration, und im Verlauf nie das Bild der nächsten Nachricht', async () => {

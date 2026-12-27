@@ -25,7 +25,10 @@
 	import Hinweis from '#lib/components/Hinweis.svelte';
 	import EinstellungenBlatt from '#lib/components/EinstellungenBlatt.svelte';
 	import Plakette from '#lib/components/Plakette.svelte';
+	import { aufgesetzt, doppelklick, gehalten } from '#lib/doppelklick';
+	import { nicht_oeffnen } from '#lib/fallen';
 	import { uebergang } from '#lib/uebergang';
+	import { umschalter_taste } from '#lib/umschalter';
 	import { merken } from '#lib/verlauf.svelte';
 	import { kapsel_gross, kapsel_rollen } from '#lib/kapsel';
 	import type { Symbolname } from '#lib/symbole';
@@ -167,6 +170,7 @@
 	 * und aus. ⌘N und ⌘↩ stehen auf der Tafel-Seite.
 	 */
 	function taste(e: KeyboardEvent) {
+		umschalter_taste(e);
 		if (e.altKey || e.shiftKey || e.defaultPrevented || ohne_leiste) return;
 		if (document.querySelector('dialog[open]') || page.state.einstellungen) return;
 		if (e.metaKey && e.ctrlKey) {
@@ -197,8 +201,15 @@
 
 <svelte:window
 	onkeydown={taste}
-	onpointerdowncapture={() => document.documentElement.classList.add('zeiger')}
+	onclickcapture={doppelklick}
+	ondragover={nicht_oeffnen}
+	ondrop={nicht_oeffnen}
+	onpointerdowncapture={(e) => {
+		aufgesetzt(e);
+		document.documentElement.classList.add('zeiger');
+	}}
 	onkeydowncapture={(e) => {
+		gehalten(e);
 		// Fokusrahmen nur für die Tastatur (app.css, `html.zeiger`, aus Styr).
 		if (e.key === 'Tab' || e.key.startsWith('Arrow')) document.documentElement.classList.remove('zeiger');
 	}}
