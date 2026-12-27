@@ -7,7 +7,7 @@
 *Klap* ist Dänisch und heißt Klappe. Davon hat unser Flipdot 1840 Stück, und mit Klap bringt man vom Handy aus etwas darauf: Text, ein Symbol oder eine Zeichnung.
 Bei uns läuft Klap seit November 2026 und tut soweit.
 
-Eigentlich möchte Klap gerne zu <a href="https://github.com/bryggers">seiner Familie</a> gehören, aber es scheitert wohl auch langfristig an einer Inspiration einer validen Umsetzung.
+Eigentlich möchte Klap gerne zu <a href="https://github.com/bryggers">seiner Familie</a> gehören, aber mir fehlt wohl auch langfristig die Inspiration für eine valide Umsetzung.
 
 <table align="center">
   <tr>
