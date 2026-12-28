@@ -13,6 +13,10 @@
 	 * die Knöpfe, füllt er die Lücke und wird gekürzt (`anordnen()`, aus
 	 * Styr). Seiten, die ihren Titel selbst setzen (Alarm, Regel), geben
 	 * keinen `titel`; dann gilt die erste Überschrift `h1` der Seite.
+	 *
+	 * In den Bereichen steht der große Titel auf der Höhe des Profilbilds
+	 * (in SwiftUI `inlineLarge`), auf Unterseiten unter „‹ …“. Passt er
+	 * nicht neben die Knöpfe, rückt er auch in den Bereichen darunter.
 	 */
 	import type { Snippet } from 'svelte';
 	import { onMount } from 'svelte';
@@ -52,11 +56,17 @@
 	let links_el: HTMLElement | undefined = $state();
 	let rechts_el: HTMLElement | undefined = $state();
 	let klein: HTMLElement | undefined = $state();
+	let wort: HTMLElement | undefined = $state();
 
 	/** Der Text der schmalen Leiste: `titel` oder die erste Überschrift der Seite. */
 	let kurztitel = $state('');
+	/** Der große Titel ist weg, der kleine da. Zurück erst mit etwas Abstand, sonst flackert es unter einem ruhigen Finger. */
 	let kompakt = $state(false);
 	let gescrollt = $state(false);
+	/** Der große Titel steht neben den Knöpfen, nicht darunter. */
+	let daneben = $state(false);
+	/** So hoch ist die Zeile mit den Knöpfen, `--treffflaeche`. */
+	const ZEILE = 44;
 
 	onMount(() => {
 		if (!mit_leiste) return;
@@ -65,8 +75,12 @@
 			rahmen = 0;
 			const h1 = haupt?.querySelector<HTMLElement>('h1');
 			kurztitel = titel ?? h1?.textContent?.trim() ?? '';
-			const grenze = leiste?.getBoundingClientRect().bottom ?? 0;
-			kompakt = !!h1 && h1.getBoundingClientRect().bottom <= grenze + 2;
+			const text = (zurueck ? h1 : (wort ?? h1))?.getBoundingClientRect();
+			const unten = leiste?.getBoundingClientRect().bottom ?? 0;
+			daneben = !zurueck && !!wort && !!text && text.top - (haupt?.getBoundingClientRect().top ?? 0) < (leiste?.offsetHeight ?? 0);
+			// Daneben geht er, sobald er halb hinter der Statusleiste ist: Bis er ganz weg wäre, liefe der Inhalt schon unter das Profilbild.
+			const grenze = daneben && text ? unten - ZEILE + text.height / 2 : unten;
+			kompakt = !!text && text.bottom <= grenze + (kompakt ? 8 : 2);
 			gescrollt = window.scrollY > 1;
 		};
 		const pruefen = () => {
@@ -93,10 +107,13 @@
 	 */
 	const ABSTAND = 8;
 	let luecke: { l: number; r: number } | null = $state(null);
+	/** So breit sind die Knöpfe rechts, bis zum Messen zählt das CSS sie. Es wird nie weniger: Sonst rückte der Titel hoch und die Seite mit, sobald dort weniger steht. */
+	let knoepfe: number | null = $state(null);
 	function anordnen() {
 		if (!leiste || !klein) return;
 		const l = links_el?.offsetWidth ?? 0;
 		const r = rechts_el?.offsetWidth ?? 0;
+		knoepfe = Math.max(knoepfe ?? 0, r);
 		const frei_mittig = leiste.clientWidth - 2 * (Math.max(l, r) + ABSTAND);
 		luecke = klein.scrollWidth <= frei_mittig ? null : { l: l + ABSTAND, r: r + ABSTAND };
 	}
@@ -116,7 +133,7 @@
 
 <main bind:this={haupt} class:weit>
 	{#if mit_leiste}
-		<div class="leiste" class:gescrollt bind:this={leiste}>
+		<div class="leiste" class:gescrollt class:kompakt class:daneben bind:this={leiste}>
 			<span class="leisten-grund"></span>
 			<!-- Nur fürs Auge; vorgelesen wird der große Titel. -->
 			<span
@@ -139,7 +156,7 @@
 			<div class="rechts" bind:this={rechts_el}>{#if rechts}{@render rechts()}{/if}</div>
 		</div>
 	{/if}
-	{#if titel}<h1>{titel}</h1>{/if}
+	{#if titel}<h1 class:auf-hoehe={!zurueck} style:--knoepfe={knoepfe === null ? null : `${knoepfe}px`}><span bind:this={wort}>{titel}</span></h1>{/if}
 	{@render children()}
 </main>
 
@@ -173,17 +190,53 @@
 		padding: var(--oben) var(--raum-2) 0;
 	}
 
+	/*
+	 * Liegt das Einstellungsblatt darüber, bleibt von der Leiste nur das Profilbild: Es
+	 * gehört dann zum Kopf des Blatts und schließt es. Dafür muss die ganze Leiste hinauf.
+	 * Sie ist eine eigene Ebene, allein kam das Bild nicht über das Blatt und verschwand
+	 * dahinter. Hinunter geht es erst, wenn das Blatt weg ist.
+	 */
+	.leiste {
+		transition:
+			z-index 0s 0.3s,
+			visibility 0s 0.3s;
+	}
+
+	:global(html.einstellungen-offen) .leiste {
+		z-index: 32;
+		visibility: hidden;
+		transition-delay: 0s;
+	}
+
+	/* Geht es aus den Einstellungen auf eine andere Seite, wartet niemand: Der Kopf fehlte sonst im Bild und spränge am Ende hinein. */
+	:global(html[data-richtung]:not(.einstellungen-offen)) .leiste {
+		transition: none;
+	}
+
+	/* Immer, auch während die Leiste noch wartet: Sonst fehlte das Bild so lange, und der Fokus fände nicht zurück. */
+	.leiste :global([data-avatar]) {
+		visibility: visible;
+	}
+
 	.leiste > :not(.leisten-grund) {
 		position: relative;
 	}
 
 	.leiste .leisten-grund {
 		opacity: 0;
-		transition: opacity 0.15s ease-out;
+		transition:
+			opacity 0.15s ease-out,
+			bottom 0.15s ease-out;
 	}
 
 	.leiste.gescrollt .leisten-grund {
 		opacity: 1;
+	}
+
+	/* Steht der große Titel noch neben den Knöpfen, bekommt nur die Statusleiste ihren Grund. Sonst läge er darunter. */
+	.leiste.daneben:not(.kompakt) .leisten-grund {
+		bottom: calc(var(--treffflaeche) - var(--rand-auslauf));
+		box-shadow: none;
 	}
 
 	.klein {
@@ -220,6 +273,11 @@
 
 	.klein.zwischen.sichtbar {
 		transform: none;
+	}
+
+	/* Steht links nichts, beginnt er dort, wo der große stand. */
+	.leiste:not(:has(.zurueck)) .klein.zwischen {
+		text-align: left;
 	}
 
 	@media (prefers-reduced-motion: reduce) {
@@ -266,6 +324,47 @@
 		letter-spacing: 0.01em;
 		line-height: 1.2;
 		margin: var(--raum-1) 0 var(--raum-4);
+	}
+
+	/*
+	 * In der Zeile der Knöpfe: Der Titel rückt unter die Leiste hinauf, `::after`
+	 * hält den Platz der Knöpfe frei. Reicht es für beide nicht, bricht die Zeile
+	 * nach oben um, und der Titel steht darunter. Bei großer Schrift ist er höher
+	 * als die Knöpfe und steht oben und unten gleich weit über, höchstens bis an
+	 * den Rand des Schirms.
+	 */
+	.auf-hoehe {
+		--hoch: max(var(--treffflaeche), 1.2em);
+		display: flex;
+		flex-wrap: wrap-reverse;
+		align-items: center;
+		gap: var(--raum-1) var(--raum-2);
+		margin-top: calc(-1 * var(--treffflaeche) - min((var(--hoch) - var(--treffflaeche)) / 2, var(--rand-oben)));
+	}
+
+	.auf-hoehe::after {
+		content: '';
+		flex: 0 0 var(--knoepfe, 0px);
+		height: var(--hoch);
+	}
+
+	.leiste:has(.rechts > :global(*)) + .auf-hoehe {
+		--knoepfe: var(--treffflaeche);
+	}
+
+	.leiste:has(.rechts > :global(:nth-child(2))) + .auf-hoehe {
+		--knoepfe: calc(2 * var(--treffflaeche) + var(--raum-2));
+	}
+
+	/* Auf dem Papier gibt es keine Leiste, unter die er rücken könnte. */
+	@media print {
+		.auf-hoehe {
+			margin-top: 0;
+		}
+
+		.auf-hoehe::after {
+			display: none;
+		}
 	}
 
 	main.weit {

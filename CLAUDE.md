@@ -34,6 +34,7 @@ danach als `….kaputt-<Zeit>` daneben. Lässt sich eine gerade nicht lesen, gil
 - `src/lib/leitung.ts`: hält `/live` offen, verbindet nach 502 und nach dem Aufwecken neu und sagt nach 4 s, wenn sie weg ist.
 - Der angefangene Entwurf liegt 12 Stunden in `localStorage` (`klap-entwurf`), falls iOS die App wegräumt oder die Anmeldung abläuft.
 - Zeichnen (`Schreiben.svelte`): eine Klappe ist mindestens 13 px groß, am iPhone passt deshalb nur ein Viertel der Tafel ins Bild. Ein Finger zeichnet, zwei schieben, dazu die Leiste darunter. Der Stift geht vor, der Handballen zählt nicht. Jenseits des Rands zeichnet niemand weiter, erst beim Zurückkommen wieder.
+- `Seite.svelte`: Der Titel eines Bereichs steht auf der Höhe des Profilbilds, auf Unterseiten unter „‹ …“. Passt er nicht daneben, steht er darunter. Über dem Einstellungsblatt bleibt nur das Profilbild stehen und schließt es.
 - Seiten: `/tafel` (Titel „Klap“, Live-Tafel, „Neue Nachricht“ am iPhone als Blatt, am iPad daneben mit klebender Vorschau, Schnelltexte, Datum/Leeren), `/verlauf`, `/einstellungen`. Offen ohne Anmeldung: `/gesundheit`, `/metrics`, Manifest, Service Worker.
 
 Tasten: ⌘1/⌘2 Bereiche, ⌘N neue Nachricht, ⌘↩ senden, ctrl ⌘ S Seitenleiste.

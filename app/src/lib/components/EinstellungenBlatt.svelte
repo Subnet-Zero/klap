@@ -284,6 +284,7 @@
 		align-items: center;
 		min-height: 40px;
 		padding-top: var(--anker-oben);
+		padding-left: 0;
 		padding-right: calc(var(--treffflaeche) + var(--raum-4));
 		padding-bottom: var(--raum-4);
 		touch-action: none;
